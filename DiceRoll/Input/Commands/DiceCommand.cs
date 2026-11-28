@@ -14,6 +14,7 @@ namespace DiceRoll
                 
             AddCommand(new RollCommand(strings.Roll, argument));
             AddCommand(new AnalyzeCommand(strings.Analyze, argument, new DiscreteBarsBuilder()));
+            AddCommand(new ParseDebugCommand(strings.ParseDebug, argument));
             AddCommand(new AliasCommand(strings.Alias));
             
             this.SetHandler(ctx => ctx.Console.WriteLine(DiceCommandStrings.WIP));
