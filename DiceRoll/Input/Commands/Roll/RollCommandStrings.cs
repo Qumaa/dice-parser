@@ -4,6 +4,7 @@
     {
         public readonly string Description = "Evaluate the passed expression to one result";
         public readonly string FailedToPass = "Failed to pass";
+        public readonly string InputHeader = "Input";
         public readonly string TreeOptionDescription = "Display every step of the evaluation process as a tree";
         public readonly string TimesOptionDescription = "Roll the passed expression specified amount of times";
 

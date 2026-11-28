@@ -31,25 +31,43 @@ namespace DiceRoll.Input.Parsing.Grammars
         public bool IsAllowed(Production parent, int slot, SyntaxNode child) =>
             parent.Owner is not RuleSymbol ||
             child.RuleId < 0 ||
-            Explain(parent.Owner.Index, slot, parent.Length, child.RuleId) is null;
+            Explain(parent.Owner.Index, slot, parent.Length, child) is null;
 
         /// <summary>Почему <paramref name="child"/> не может стоять в позиции <paramref name="slot"/>, или null, если может.</summary>
-        public string Explain(int parent, int slot, int slotCount, int child)
+        public string Explain(int parent, int slot, int slotCount, SyntaxNode child)
         {
+            int childId = child.RuleId;
             string parentName = _nonTerminals[parent].Name;
-            string childName = _nonTerminals[child].Name;
+            string childName = _nonTerminals[childId].Name;
 
-            if (_tighter.Has(parent, child))
-                return $"'{parentName}' binds tighter than '{childName}' ({_tighter.Reason(parent, child)})";
+            if (_tighter.Has(parent, childId) && CanBeMisread(slot, slotCount, child))
+                return $"'{parentName}' binds tighter than '{childName}' ({_tighter.Reason(parent, childId)})";
 
-            if (slot == slotCount - 1 && _forbiddenLast.TryGetValue((parent, child), out string left))
+            if (slot == slotCount - 1 && _forbiddenLast.TryGetValue((parent, childId), out string left))
                 return $"'{childName}' can't be the last element of '{parentName}' ({left})";
 
-            if (slot == 0 && _forbiddenFirst.TryGetValue((parent, child), out string right))
+            if (slot == 0 && _forbiddenFirst.TryGetValue((parent, childId), out string right))
                 return $"'{childName}' can't be the first element of '{parentName}' ({right})";
 
             return null;
         }
+
+        /// <summary>
+        /// Более слабый узел можно ошибочно прочесть внутри более сильного, только если он открыт в сторону
+        /// оператора родителя: в последней позиции — если начинается с операнда (инфикс, постфикс),
+        /// в первой — если заканчивается операндом (инфикс, префикс). Узел в средней позиции окружён токенами
+        /// родителя, а закрытый узел (скобки, литералы по краям) разделить нельзя — там отношение не применяется.
+        /// Так «2d6 sum : 3» читается, хотя sum слабее «:»: у постфикса справа нечего забрать.
+        /// </summary>
+        private static bool CanBeMisread(int slot, int slotCount, SyntaxNode child) =>
+            (slot == slotCount - 1 && StartsWithOperand(child)) ||
+            (slot == 0 && EndsWithOperand(child));
+
+        private static bool StartsWithOperand(SyntaxNode node) =>
+            node.Children.Count > 0 && node.Children[0] is not TokenNode;
+
+        private static bool EndsWithOperand(SyntaxNode node) =>
+            node.Children.Count > 0 && node.Children[node.Children.Count - 1] is not TokenNode;
 
         public bool Prefers(int preferred, int other) =>
             _prefer.Has(preferred, other);

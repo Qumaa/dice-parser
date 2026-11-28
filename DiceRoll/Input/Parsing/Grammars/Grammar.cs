@@ -104,7 +104,7 @@ namespace DiceRoll.Input.Parsing.Grammars
                 SyntaxNode child = node.Children[i];
 
                 if (node is RuleNode parent && child.RuleId >= 0 &&
-                    Relations.Explain(parent.RuleId, i, parent.Children.Count, child.RuleId) is { } reason)
+                    Relations.Explain(parent.RuleId, i, parent.Children.Count, child) is { } reason)
                     return new RejectedReading(tree, parent, child, reason);
 
                 if (FindViolation(tree, child) is { } nested)

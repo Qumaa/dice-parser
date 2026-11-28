@@ -93,6 +93,12 @@ namespace Tests.Grammars
         [DataRow("2d20 l", "(lowest (die 2 20))")]
         [DataRow("2d20 lowest", "(lowest (die 2 20))")]
         [DataRow("(d6 : 3) total", "(sum (paren<seq> (times (die 1 6) 3)))")]
+        // sequence producers bind tighter than aggregates
+        [DataRow("d6 : 3 sum", "(sum (times (die 1 6) 3))")]
+        [DataRow("d6 : 2d6 sum", "(sum (times (die 1 6) (die 2 6)))")]
+        [DataRow("2d6 sum : 3", "(times (sum (die 2 6)) 3)")]
+        [DataRow("1..3 highest", "(highest (range 1 3))")]
+        [DataRow("d6 : 3 highest 2", "(highest_n (times (die 1 6) 3) 2)")]
         public void SequenceOperators(string input, string expected) =>
             Dice.Reads(input, "expr", expected);
 

@@ -27,14 +27,14 @@ namespace DiceRoll.Input.Parsing.Grammars
                 // parentheses keep the type of what's inside
                 .Overloaded("paren", Types, t => Sequence(Literal("("), Reference(t), Literal(")")), preferInOrder: true)
 
-                // aggregates (950)
+                // aggregates
                 .Rule("sum", Sequence(Reference("seq"), Literal("s", "sum", "summation", "total")))
                 .Rule("highest", Sequence(Reference("seq"), Literal("h", "highest")))
                 .Rule("lowest", Sequence(Reference("seq"), Literal("l", "lowest")))
                 .Rule("highest_n", Sequence(Reference("seq"), Literal("h", "highest"), Reference("int")))
                 .Rule("lowest_n", Sequence(Reference("seq"), Literal("l", "lowest"), Reference("int")))
 
-                // sequence producers (900, 850)
+                // sequence producers
                 .Rule("times", Sequence(Reference("int"), Literal(":", "times"), Reference("int")))
                 .Rule("range", Sequence(Reference("int"), Literal("..", "through"), Reference("int")))
 
@@ -69,6 +69,8 @@ namespace DiceRoll.Input.Parsing.Grammars
                 // "condition ? value" is a Conditional: reads as a number (the value or 0) and as a bool (the condition)
                 .Rule("when_true", Sequence(Reference("bool"), Literal("?"), Reference("int")))
                 // both branches are of the same type, and so is the result
+                // todo: "a ? b ? 1 : 2" is ambiguous — the ':' may belong to either '?'; choosing "a ? (b ? 1 : 2)"
+                //  needs a relation that forbids when_true in the middle slot of when_true_false specifically
                 .Overloaded("when_true_false", Types,
                     t => Sequence(Reference("bool"), Literal("?"), Reference(t), Literal(":"), Reference(t)), preferInOrder: true)
 
@@ -96,8 +98,9 @@ namespace DiceRoll.Input.Parsing.Grammars
                 .Group("equality", "equal", "not_equal")
                 .Group("logical", "and", "or")
                 .Group("conditional", "when_true", "when_true_false")
+                // sequence producers bind tighter than aggregates: "d6 : 3 sum" is the sum of three d6
                 .Precedence(
-                    "aggregates", "times", "range", "unary", "multiplicative", "additive",
+                    "times", "range", "aggregates", "unary", "multiplicative", "additive",
                     "comparison", "equality", "logical", "conditional")
                 .LeftAssociative("aggregates")
                 .LeftAssociative("times")

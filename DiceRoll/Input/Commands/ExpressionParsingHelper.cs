@@ -7,21 +7,35 @@ namespace DiceRoll
 {
     internal static class ExpressionParsingHelper
     {
-        private static readonly ExpressionParser _expressionParser = new(TokensTable.Default, OperandCastingTable.Default);
-
-        public static bool Try(IEnumerable<string> expression, IConsole exceptionOutput, out NodeTree output)
+        public static bool Try(IEnumerable<string> expression, IConsole errorOutput, out ExpressionTree output)
         {
+            ExpressionResult result;
+
             try
             {
-                output = _expressionParser.Parse(expression);
-                return true;
+                result = ExpressionParser.Default.Parse(expression);
             }
-            catch (Exception e)
+            // todo: ambiguous input — let the user pick one of the readings instead
+            catch (NotSupportedException e)
             {
-                exceptionOutput.WriteLine(e.Message);
+                errorOutput.WriteLine(e.Message);
                 output = null;
                 return false;
             }
+
+            switch (result)
+            {
+                case BuiltExpression built:
+                    output = built.Tree;
+                    return true;
+
+                case ExpressionError error:
+                    errorOutput.WriteLine(error.Error.Message);
+                    break;
+            }
+
+            output = null;
+            return false;
         }
     }
 

@@ -1,4 +1,5 @@
 using System.CommandLine;
+using System.Linq;
 using DiceRoll.Input.Parsing.Grammars;
 
 namespace DiceRoll
@@ -6,11 +7,6 @@ namespace DiceRoll
     /// <summary>Выводит дерево разбора как есть: каждый узел и его дети, без интерпретации.</summary>
     internal sealed class SyntaxTreePlotter
     {
-        private const string ChildTip = "├─";
-        private const string LastChildTip = "└─";
-        private const string ChildIndent = "│ ";
-        private const string LastChildIndent = "  ";
-
         private readonly IConsole _output;
         private readonly ParseDebugCommandStrings _strings;
 
@@ -21,20 +17,10 @@ namespace DiceRoll
         }
 
         public void Plot(SyntaxNode root) =>
-            Write(root, indent: null, isLast: true);
+            TreeWriter.Write(_output, ToPlotNode(root));
 
-        private void Write(SyntaxNode node, string indent, bool isLast)
-        {
-            if (indent is not null)
-                _output.Write(indent + (isLast ? LastChildTip : ChildTip));
-
-            _output.WriteLine($"* {Describe(node)}");
-
-            string childIndent = indent is null ? string.Empty : indent + (isLast ? LastChildIndent : ChildIndent);
-
-            for (int i = 0; i < node.Children.Count; i++)
-                Write(node.Children[i], childIndent, i == node.Children.Count - 1);
-        }
+        private PlotNode ToPlotNode(SyntaxNode node) =>
+            new(Describe(node), node.Children.Select(ToPlotNode).ToArray());
 
         private string Describe(SyntaxNode node)
         {

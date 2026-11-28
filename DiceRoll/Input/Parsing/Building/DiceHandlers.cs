@@ -21,6 +21,8 @@ namespace DiceRoll.Input.Parsing
                 .Operand("boolean", static x => Node.Value.Constant(bool.Parse(x.AsSpan())))
 
                 // the count is always there: a missing one is substituted with "1" by the grammar
+                // todo: "d20" is built as Dice(20, 1) (a composite of one die) rather than Die(20), since a die is
+                //  both a number and a sequence in the grammar; the handler can't tell a substituted count from "1d20"
                 .Binary<INumeric, INumeric>("die",
                     static (count, faces) => Node.Value.Dice(faces.Evaluate(), count.Evaluate()))
                 .List<INumeric>("sequence", static items => Node.Value.Sequence(items))
@@ -30,7 +32,8 @@ namespace DiceRoll.Input.Parsing
                 .Unary<ISequence<INumeric>>("sum", static nodes => Node.Value.Composite<Total>(nodes))
                 .Unary<ISequence<INumeric>>("highest", static nodes => Node.Value.Composite<KeepHighest>(nodes))
                 .Unary<ISequence<INumeric>>("lowest", static nodes => Node.Value.Composite<KeepLowest>(nodes))
-                // todo highest_n / lowest_n: the core has no "keep N highest/lowest" yet
+                // todo: highest_n / lowest_n ("4d6 highest 3") have no handlers: the core has no "keep N highest/lowest"
+                //  yet, so they currently end with MissingHandlerError
 
                 // sequence producers
                 .Binary<INumeric, INumeric>("times",
@@ -40,6 +43,8 @@ namespace DiceRoll.Input.Parsing
                     Outcome lo = left.Evaluate();
                     Outcome ro = right.Evaluate();
 
+                    // todo: ported as is from TokensTable — the upper bound is excluded, so 1..6 gives 1-5;
+                    //  should the count be ro - lo + 1?
                     IEnumerable<int> ints = Enumerable.Range(lo, ro - lo);
                     IEnumerable<INumeric> nodes = ints.Select(x => x.AsConstant());
 
@@ -74,6 +79,9 @@ namespace DiceRoll.Input.Parsing
                 .Binary<IAssertion, IAssertion>("or", static (left, right) => left.Or(right))
 
                 // conditional
+                // todo: the result is a Conditional (IOperation), which the grammar also allows as a number, but the core
+                //  has no IOperation -> INumeric conversion: "(false ? d4) + 3" fails with ArgumentTypeError;
+                //  once there is one, register it with .Cast<IOperation, INumeric>(...)
                 .Binary<IAssertion, INumeric>("when_true", static (condition, value) => value.WhenTrue(condition));
                 // todo when_true_false
     }

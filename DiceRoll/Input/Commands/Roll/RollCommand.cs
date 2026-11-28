@@ -27,24 +27,25 @@ namespace DiceRoll
         {
             IEnumerable<string> tokens = context.ParseResult.GetValueForArgument(argument);
             
-            if (!ExpressionParsingHelper.Try(tokens, context.Console, out NodeTree nodeTree))
+            if (!ExpressionParsingHelper.Try(tokens, context.Console, out ExpressionTree expressionTree))
                 return;
-            
+
             bool tree = context.ParseResult.GetValueForOption(treeOption);
             int times = context.ParseResult.GetValueForOption(timesOption);
+            INode node = expressionTree.Root.Node;
 
             if (tree)
             {
+                ExpressionTreePlotter plotter = ExpressionTreePlotter.CreateDefault(strings);
+
                 for (int i = 0; i < times; i++)
                 {
-                    nodeTree.Next();
-                    TreePlotter.Plot(context.Console, nodeTree);
+                    node.NextEvaluation();
+                    plotter.Plot(context.Console, expressionTree);
                 }
 
                 return;
             }
-
-            INode node = nodeTree.Root.Node;
             
             Visitor visitor = new(strings.FailedToPass);
             

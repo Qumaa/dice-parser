@@ -40,14 +40,14 @@ namespace DiceRoll
         {
             IEnumerable<string> tokens = context.ParseResult.GetValueForArgument(_argument);
 
-            if (!ExpressionParsingHelper.Try(tokens, context.Console, out NodeTree tree))
+            if (!ExpressionParsingHelper.Try(tokens, context.Console, out ExpressionTree tree))
                 return;
-            
+
             int maxWidth = context.ParseResult.GetValueForOption(_maxWidthOption);
             bool normalize = context.ParseResult.GetValueForOption(_normalizeOption);
 
             context.Console.WriteLine();
-            context.Console.WriteLine(tree.SubstringMapper.Source);
+            context.Console.WriteLine(tree.Input);
             context.Console.WriteLine();
             _plotter.PlotRoot(context.Console, tree, maxWidth, normalize);
             context.Console.WriteLine();
@@ -58,12 +58,15 @@ namespace DiceRoll
             private readonly AnalyzeCommandStrings _strings;
             private readonly AnalyzeBarsBuilder _barsBuilder;
             
+            private readonly NodeValues _values = new();
+
             private IConsole _console;
             private int _maxWidth;
-            private NodeTree _tree;
+            private ExpressionTree _tree;
             private bool _normalize;
 
-            private LinkedNode _currentNode;
+            // null for elements that have no node of their own (e.g. the dice of 4d6)
+            private ExpressionNode _currentNode;
 
             public Plotter(AnalyzeCommandStrings strings, AnalyzeBarsBuilder barsBuilder)
             {
@@ -102,24 +105,25 @@ namespace DiceRoll
                 string separator = new('=', GetPlotWidth());
 
                 bool isRoot = ReferenceEquals(_currentNode, _tree.Root);
-                
+                SequenceElement[] elements = SequenceElements.Of(_currentNode, sequence.Cast<INode>());
+
                 _console.WriteLine(separator);
 
-                for (int i = 0; i < sequence.Count; i++)
+                for (int i = 0; i < elements.Length; i++)
                 {
-                    T node = sequence[i];
-                    string source = GetNodeString(_currentNode.Parents[i]);
+                    SequenceElement element = elements[i];
+                    string source = element.Notation ?? _values.Of(element.Node);
 
                     _console.WriteLine();
                     _console.WriteLine(source);
                     _console.WriteLine();
 
-                    LinkedNode previous = _currentNode;
-                    _currentNode = _currentNode.Parents[i];
-                    node.Visit(this);
+                    ExpressionNode previous = _currentNode;
+                    _currentNode = element.Expression;
+                    element.Node.Visit(this);
                     _currentNode = previous;
-                    
-                    if (i < sequence.Count - 1 || isRoot)
+
+                    if (i < elements.Length - 1 || isRoot)
                         _console.WriteLine(separator);
                 }
             }
@@ -133,33 +137,15 @@ namespace DiceRoll
                 PlotTrueFalse(ofTrue);
             }
 
-            private string GetNodeString(LinkedNode node)
-            {
-                Range range = _AccumulateRangeRecursive(node);
-
-                return _tree.SubstringMapper.Source[range];
-                
-                static Range _AccumulateRangeRecursive(LinkedNode linkedNode) =>
-                    linkedNode.Parents.Aggregate(
-                        linkedNode.MappingRange,
-                        (current, node) => current.And(_AccumulateRangeRecursive(node))
-                        );
-            }
-
-            public void PlotRoot(IConsole contextConsole, NodeTree tree, int maxWidth, bool normalize)
+            public void PlotRoot(IConsole contextConsole, ExpressionTree tree, int maxWidth, bool normalize)
             {
                 _console = contextConsole;
                 _tree = tree;
                 _maxWidth = maxWidth;
                 _normalize = normalize;
 
-                PlotNode(tree.Root);
-            }
-
-            private void PlotNode(LinkedNode node)
-            {
-                _currentNode = node;
-                node.Node.Visit(this);
+                _currentNode = tree.Root;
+                tree.Root.Node.Visit(this);
                 _currentNode = null;
             }
 

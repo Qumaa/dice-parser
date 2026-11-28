@@ -200,6 +200,26 @@ namespace Tests.Grammars
             grammar.Reads("1 & 2 ~ 3", "int", "(b1 (a1 1 2) 3)");
         }
 
+        /// <summary>Tighter не запрещает узел там, где его нельзя прочесть иначе.</summary>
+        [TestMethod]
+        public void TighterOnlyAppliesWhereTheChildCanBeMisread()
+        {
+            Grammar grammar = new GrammarBuilder()
+                .Rule("n", UnsignedInteger())
+                .Rule("add", Sequence(Reference("int"), Literal("+"), Reference("int")))
+                .Rule("bang", Sequence(Reference("int"), Literal("!")))
+                .Rule("paren", Sequence(Literal("("), Reference("int"), Literal(")")))
+                .Group("int", "n", "add", "bang", "paren")
+                .Tighter("add", "bang")
+                .Build();
+
+            // the postfix on the left has nothing on its right that '+' could take
+            grammar.Reads("1 ! + 2", "int", "(add (bang 1) 2)");
+            // on the right it could take "2" only: "1 + 2 !" is "(1 + 2) !"
+            grammar.Reads("1 + 2 !", "int", "(bang (add 1 2))");
+            grammar.Reads("1 + (2 !)", "int", "(add 1 (paren (bang 2)))");
+        }
+
         [TestMethod]
         public void CyclicRelationsAreRejected() =>
             Assert.ThrowsException<GrammarException>(() =>
