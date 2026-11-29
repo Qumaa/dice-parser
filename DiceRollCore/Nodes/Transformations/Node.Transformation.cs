@@ -20,10 +20,10 @@
                 new Combination(dividend, divisor, CombinationType.DivideRoundUpwards);
 
             public static INumeric SelectHighest(INumeric left, INumeric right) =>
-                new DefaultSelection(left, right, SelectionType.Highest);
+                Value.Highest(left, right);
 
             public static INumeric SelectLowest(INumeric left, INumeric right) =>
-                new DefaultSelection(left, right, SelectionType.Lowest);
+                Value.Lowest(left, right);
 
             public static INumeric Negate(INumeric node) =>
                 new Negation(node);

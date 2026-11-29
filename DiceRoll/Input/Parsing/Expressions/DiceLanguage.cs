@@ -22,7 +22,7 @@ namespace DiceRoll.Input.Parsing.Expressions
                 // types; the order matters where one text reads as several types: the earlier is preferred
                 .Type<INumeric>("int", "number")
                 .Type<IAssertion>("bool", "condition")
-                .Type<ISequence<INumeric>>("seq", "sequence")
+                .Type<INumericSequence>("seq", "sequence")
                 .Name<IOperation>("comparison")
                 // a comparison is also a condition
                 .Cast<IOperation, IAssertion>(static x => x.AsAssertion)
@@ -44,29 +44,28 @@ namespace DiceRoll.Input.Parsing.Expressions
                 .Operator<INumeric, INumeric, IComposite>("die",
                     Sequence(Optional(Reference("uscalar"), "1"), NoSpace(), Literal("d"), NoSpace(), Reference("uscalar")),
                     static (count, faces) => Node.Value.Dice(faces.Evaluate(), count.Evaluate()), "die")
-                .ListOperator<INumeric, ISequence<INumeric>>("sequence",
+                .ListOperator<INumeric, INumericSequence>("sequence",
                     Sequence(Literal("["), SeparatedBy(Reference("int"), Literal(",")), Literal("]")),
                     static items => Node.Value.Sequence(items), "sequence")
                 .Brackets("paren", "(", ")", "parentheses")
 
                 // aggregates
-                .Postfix<ISequence<INumeric>, INumeric>("sum", new[] { "s", "sum", "summation", "total" },
-                    static nodes => Node.Value.Composite<Total>(nodes), "sum")
-                .Postfix<ISequence<INumeric>, INumeric>("highest", new[] { "h", "highest" },
-                    static nodes => Node.Value.Composite<KeepHighest>(nodes), "highest")
-                .Postfix<ISequence<INumeric>, INumeric>("lowest", new[] { "l", "lowest" },
-                    static nodes => Node.Value.Composite<KeepLowest>(nodes), "lowest")
-                // todo: highest_n / lowest_n ("4d6 highest 3") have no handlers: the core has no "keep N highest/lowest"
-                //  yet, so they currently end with MissingHandlerError
-                .Infix<ISequence<INumeric>, INumeric, ISequence<INumeric>>("highest_n", new[] { "h", "highest" },
-                    null, "highest N")
-                .Infix<ISequence<INumeric>, INumeric, ISequence<INumeric>>("lowest_n", new[] { "l", "lowest" },
-                    null, "lowest N")
+                .Postfix<INumericSequence, INumeric>("sum", new[] { "s", "sum", "summation", "total" },
+                    static nodes => Node.Value.Total(nodes), "sum")
+                .Postfix<INumericSequence, INumeric>("highest", new[] { "h", "highest" },
+                    static nodes => Node.Value.Highest(nodes), "highest")
+                .Postfix<INumericSequence, INumeric>("lowest", new[] { "l", "lowest" },
+                    static nodes => Node.Value.Lowest(nodes), "lowest")
+                // several values stay a sequence, sorted from the best: "4d6 highest 3" = [6, 5, 3]
+                .Infix<INumericSequence, INumeric, INumericSequence>("highest_n", new[] { "h", "highest" },
+                    static (nodes, count) => Node.Value.KeepHighest(nodes, count.Evaluate()), "highest N")
+                .Infix<INumericSequence, INumeric, INumericSequence>("lowest_n", new[] { "l", "lowest" },
+                    static (nodes, count) => Node.Value.KeepLowest(nodes, count.Evaluate()), "lowest N")
 
                 // sequence producers
-                .Infix<INumeric, INumeric, ISequence<INumeric>>("times", new[] { ":", "times" },
+                .Infix<INumeric, INumeric, INumericSequence>("times", new[] { ":", "times" },
                     static (left, right) => Node.Value.Sequence(left, right.Evaluate()), "repetition")
-                .Infix<INumeric, INumeric, ISequence<INumeric>>("range", new[] { "..", "through" }, static (left, right) =>
+                .Infix<INumeric, INumeric, INumericSequence>("range", new[] { "..", "through" }, static (left, right) =>
                 {
                     Outcome lo = left.Evaluate();
                     Outcome ro = right.Evaluate();

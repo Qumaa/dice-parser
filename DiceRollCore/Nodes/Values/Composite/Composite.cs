@@ -1,42 +1,66 @@
 ﻿using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace DiceRoll
 {
-    public sealed class Composite : Sequence<INumeric>, IComposite
+    /// <summary>
+    /// Число, сведённое из последовательности одним узлом: «4d6» — сумма четырёх костей, «2d20 highest» —
+    /// единственное лучшее значение. Остаётся и последовательностью — своими элементами.
+    /// </summary>
+    public sealed class Composite : IComposite
     {
-        // todo turn composer into an object that provides distribution and evaluation (implement inode)
-        public readonly INumeric UnderlyingNode;
-        private readonly Composer _composer;
+        private RollProbabilityDistribution _cachedDistribution;
 
-        public Outcome CachedEvaluation => UnderlyingNode.CachedEvaluation;
+        public INumericSequence Source { get; }
 
-        public Composite(Composer composer, IEnumerable<INumeric> source) : base(source)
+        public Aggregator Aggregator { get; }
+
+        public Outcome CachedEvaluation { get; private set; }
+
+        public int Count => Source.Count;
+
+        public INumeric this[int index] => Source[index];
+
+        public Composite(Aggregator aggregator, INumericSequence source)
         {
-            ArgumentNullException.ThrowIfNull(composer);
+            ArgumentNullException.ThrowIfNull(aggregator);
+            ArgumentNullException.ThrowIfNull(source);
 
-            _composer = composer;
-            UnderlyingNode = composer.Compose(_nodes);
+            aggregator.Validate(source);
+
+            Aggregator = aggregator;
+            Source = source;
+            CachedEvaluation = Aggregate();
         }
 
-        public Composite(Composer composer, INumeric numeric, int repetitionTimes) : base(numeric, repetitionTimes)
+        public void NextEvaluation()
         {
-            ArgumentNullException.ThrowIfNull(composer);
-
-            _composer = composer;
-            UnderlyingNode = composer.Compose(_nodes);
+            Source.NextEvaluation();
+            CachedEvaluation = Aggregate();
         }
-
-        public override void NextEvaluation() =>
-            UnderlyingNode.NextEvaluation();
 
         public RollProbabilityDistribution GetProbabilityDistribution() =>
-            UnderlyingNode.GetProbabilityDistribution();
+            _cachedDistribution ??= Aggregator.Distribute(Source);
 
-        public override void Visit<TVisitor>(TVisitor visitor) =>
+        /// <summary>Как последовательность — элементы источника, свёрнутые с учётом его зависимостей.</summary>
+        public GenericProbabilityDistribution<TState> Fold<TState>(IReducer<TState> reducer) =>
+            Source.Fold(reducer);
+
+        public void Visit<TVisitor>(TVisitor visitor) where TVisitor : INodeVisitor =>
             visitor.ForNumeric(this);
 
-        protected override Sequence<INumeric> Clone(INumeric[] clonedNodes) =>
-            new Composite(_composer, clonedNodes);
+        public object Clone() =>
+            new Composite(Aggregator, Source.CloneTyped());
+
+        public IEnumerator<INumeric> GetEnumerator() =>
+            Source.GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() =>
+            GetEnumerator();
+
+        private Outcome Aggregate() =>
+            Aggregator.Aggregate(Source.Select(x => x.CachedEvaluation));
     }
 }

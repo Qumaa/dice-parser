@@ -11,11 +11,11 @@
         public static INumeric AsDice(this int dice, int faces) =>
             Node.Value.Dice(faces, dice);
         
-        public static INumeric AsDice<T>(this int dice, int faces) where T : Composer, new() =>
+        public static INumeric AsDice<T>(this int dice, int faces) where T : Aggregator, new() =>
             Node.Value.Dice<T>(faces, dice);
         
-        public static INumeric AsDice(this int dice, Composer composer, int faces) =>
-            Node.Value.Dice(composer, faces, dice);
+        public static INumeric AsDice(this int dice, Aggregator aggregator, int faces) =>
+            Node.Value.Dice(aggregator, faces, dice);
         
         public static INumeric Add(this INumeric node, INumeric other) =>
             Node.Operator.Add(node, other);
