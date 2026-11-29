@@ -2,7 +2,7 @@
 using System.CommandLine;
 using System.CommandLine.Invocation;
 using System.Linq;
-using DiceRoll.Input.Parsing;
+using DiceRoll.Input.Parsing.Expressions;
 
 namespace DiceRoll
 {

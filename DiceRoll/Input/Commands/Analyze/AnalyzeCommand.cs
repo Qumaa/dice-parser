@@ -4,7 +4,7 @@ using System.CommandLine;
 using System.CommandLine.Invocation;
 using System.Linq;
 using System.Runtime.InteropServices;
-using DiceRoll.Input.Parsing;
+using DiceRoll.Input.Parsing.Expressions;
 
 namespace DiceRoll
 {
@@ -105,21 +105,24 @@ namespace DiceRoll
                 string separator = new('=', GetPlotWidth());
 
                 bool isRoot = ReferenceEquals(_currentNode, _tree.Root);
-                SequenceElement[] elements = SequenceElements.Of(_currentNode, sequence.Cast<INode>());
+                // todo: _currentNode is null for a sequence nested in another one; rework with the CLI refactoring
+                SequenceElement[] elements = _currentNode is null
+                    ? SequenceElements.Of(sequence.Cast<INode>())
+                    : SequenceElements.Of(_currentNode, sequence.Cast<INode>());
 
                 _console.WriteLine(separator);
 
                 for (int i = 0; i < elements.Length; i++)
                 {
                     SequenceElement element = elements[i];
-                    string source = element.Notation ?? _values.Of(element.Node);
+                    string source = element.Label(_values);
 
                     _console.WriteLine();
                     _console.WriteLine(source);
                     _console.WriteLine();
 
                     ExpressionNode previous = _currentNode;
-                    _currentNode = element.Expression;
+                    _currentNode = element.TryGetExpression(out ExpressionNode expression) ? expression : null;
                     element.Node.Visit(this);
                     _currentNode = previous;
 

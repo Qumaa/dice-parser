@@ -26,8 +26,8 @@ namespace DiceRoll.Input.Parsing.Grammars
         {
             DeclareNames();
 
-            foreach ((string name, Pattern pattern) in _definition.Rules)
-                CompileRule((RuleSymbol)_named[name], pattern);
+            foreach (RuleDeclaration rule in _definition.Rules)
+                CompileRule((RuleSymbol)_named[rule.Name], rule.Pattern);
 
             foreach (string group in _definition.GroupOrder)
                 if (_named[group] is GroupSymbol symbol)
@@ -51,8 +51,8 @@ namespace DiceRoll.Input.Parsing.Grammars
 
         private void DeclareNames()
         {
-            foreach ((string name, _) in _definition.Rules)
-                _named.Add(name, Register(new RuleSymbol(_nonTerminals.Count, name)));
+            foreach (RuleDeclaration rule in _definition.Rules)
+                _named.Add(rule.Name, Register(new RuleSymbol(_nonTerminals.Count, rule.Name)));
 
             foreach (string group in _definition.GroupOrder)
             {

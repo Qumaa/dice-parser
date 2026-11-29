@@ -33,9 +33,6 @@ namespace DiceRoll.Input.Parsing.Grammars
 
         public SyntaxNode this[int index] => ChildArray[index];
 
-        /// <summary>Индекс правила для проверки отношений; -1 для всего, что не является правилом.</summary>
-        internal virtual int RuleId => -1;
-
         private protected SyntaxNode(in Substring text, int position, int length, SyntaxNode[] children,
             bool isSynthetic)
         {
@@ -89,7 +86,8 @@ namespace DiceRoll.Input.Parsing.Grammars
 
         public string Name => _rule.Name;
 
-        internal override int RuleId => _rule.Index;
+        /// <summary>Индекс правила для проверки отношений.</summary>
+        internal int RuleId => _rule.Index;
 
         internal RuleNode(RuleSymbol rule, in Substring text, SyntaxNode[] children) :
             this(rule, in text, text.Start, text.Length, children, false) { }

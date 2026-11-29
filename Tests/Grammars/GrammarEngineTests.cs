@@ -261,8 +261,10 @@ namespace Tests.Grammars
                 .Rule("flag", Literal("yes", "no"))
                 .Group("int", "number")
                 .Group("bool", "flag")
-                .Overloaded("pair", new[] { "int", "bool" }, t => Sequence(Literal("<"), Reference(t), Literal(","), Reference(t), Literal(">")),
-                    resultGroup: _ => "pairs")
+                .Overloaded("pair")
+                .Each("int", "bool")
+                .Returns("pairs")
+                .CompleteAs(t => Sequence(Literal("<"), Reference(t), Literal(","), Reference(t), Literal(">")))
                 .Group("any", "int", "bool", "pairs")
                 .Build();
 
@@ -275,13 +277,45 @@ namespace Tests.Grammars
         }
 
         [TestMethod]
+        public void OverloadsCanTakeSeveralTypes()
+        {
+            Grammar grammar = new GrammarBuilder()
+                .Rule("number", UnsignedInteger())
+                .Rule("list", Sequence(Literal("["), SeparatedBy(Reference("int"), Literal(",")), Literal("]")))
+                .Group("int", "number")
+                .Group("seq", "list")
+                .Overloaded("compare")
+                .Signature("int", "int")
+                .Signature("seq", "int")
+                .Returns((first, _) => first == "int" ? new[] { "int" } : Array.Empty<string>())
+                .CompleteAs((first, second) => Sequence(Reference(first), Literal("<=>"), Reference(second)))
+                .Group("any", "int", "seq", "compare")
+                .LeftAssociative("compare")
+                .Build();
+
+            // same type everywhere: abbreviated; mixed: the whole signature
+            grammar.Reads("1 <=> 2", "any", "(compare<int> 1 2)");
+            grammar.Reads("[1, 2] <=> 3", "any", "(compare<seq,int> (list {1 2}) 3)");
+            grammar.Fails("1 <=> [2]", "any");
+
+            // only compare<int> was put into "int"
+            grammar.Reads("1 <=> 2 <=> 3", "any", "(compare<int> (compare<int> 1 2) 3)");
+            grammar.Fails("[1] <=> 2 <=> 3", "int");
+
+            Assert.AreEqual("compare<seq,int>", GrammarBuilder.OverloadName("compare", "seq", "int"));
+            Assert.AreEqual("compare<int>", GrammarBuilder.OverloadName("compare", "int", "int"));
+        }
+
+        [TestMethod]
         public void RelationsCanTargetAllOverloadsOrOne()
         {
             GrammarBuilder builder = new GrammarBuilder()
                 .Rule("n", UnsignedInteger())
                 .Rule("add", Sequence(Reference("int"), Literal("+"), Reference("int")))
                 .Group("int", "n", "add")
-                .Overloaded("twice", new[] { "int" }, t => Sequence(Reference(t), Literal("*"), Literal("2")))
+                .Overloaded("twice")
+                .Signature("int")
+                .CompleteAs(t => Sequence(Reference(t), Literal("*"), Literal("2")))
                 .LeftAssociative("add");
 
             Grammar basic = builder.Build();

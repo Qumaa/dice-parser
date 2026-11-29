@@ -1,6 +1,6 @@
 using System;
 
-namespace DiceRoll.Input.Parsing
+namespace DiceRoll.Input.Parsing.Expressions
 {
     /// <summary>
     /// Приведение узла ядра к типу, который он не реализует напрямую
@@ -8,25 +8,34 @@ namespace DiceRoll.Input.Parsing
     /// </summary>
     internal abstract class NodeCaster
     {
-        public abstract bool TryCast(INode source, Type target, out INode result);
+        public abstract Type Source { get; }
+
+        public abstract Type Result { get; }
+
+        /// <summary>Приводит <paramref name="source"/>, если это <see cref="Source"/>, а результат подходит как <typeparamref name="T"/>.</summary>
+        public abstract bool TryCast<T>(INode source, out T result) where T : INode;
     }
 
     internal sealed class NodeCaster<TSource, TResult> : NodeCaster where TSource : INode where TResult : INode
     {
         private readonly Func<TSource, TResult> _cast;
 
+        public override Type Source => typeof(TSource);
+
+        public override Type Result => typeof(TResult);
+
         public NodeCaster(Func<TSource, TResult> cast) =>
             _cast = cast;
 
-        public override bool TryCast(INode source, Type target, out INode result)
+        public override bool TryCast<T>(INode source, out T result)
         {
-            if (source is TSource typed && target.IsAssignableFrom(typeof(TResult)) && _cast(typed) is { } cast)
+            if (typeof(T).IsAssignableFrom(typeof(TResult)) && source is TSource typed && _cast(typed) is T cast)
             {
                 result = cast;
                 return true;
             }
 
-            result = null;
+            result = default;
             return false;
         }
     }

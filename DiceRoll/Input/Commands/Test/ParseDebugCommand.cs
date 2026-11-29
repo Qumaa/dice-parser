@@ -1,14 +1,13 @@
 using System.Collections.Generic;
 using System.CommandLine;
 using System.CommandLine.Invocation;
+using DiceRoll.Input.Parsing.Expressions;
 using DiceRoll.Input.Parsing.Grammars;
 
 namespace DiceRoll
 {
     internal sealed class ParseDebugCommand : Command
     {
-        private const string StartSymbol = "expr";
-
         public ParseDebugCommand(ParseDebugCommandStrings strings, DiceExpressionArgument argument) : base("parse-debug", strings.Description)
         {
             AddAlias("pd");
@@ -23,7 +22,7 @@ namespace DiceRoll
             IEnumerable<string> tokens = context.ParseResult.GetValueForArgument(argument);
             string input = string.Join(" ", tokens);
 
-            ParseResult result = DiceGrammar.Default.Parse(input, StartSymbol);
+            ParseResult result = DiceLanguage.Default.Grammar.Parse(input, DiceLanguage.Start);
             SyntaxTreePlotter plotter = new(context.Console, strings);
 
             context.Console.WriteLine($"{strings.InputHeader}: '{input}'");

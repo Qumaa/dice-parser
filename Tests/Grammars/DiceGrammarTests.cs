@@ -1,12 +1,13 @@
 namespace Tests.Grammars
 {
+    using DiceRoll.Input.Parsing.Expressions;
     using DiceRoll.Input.Parsing.Grammars;
 
     /// <summary>Случаи из TokensTable, прочитанные новой грамматикой (только разбор, без обработчиков).</summary>
     [TestClass]
     public class DiceGrammarTests
     {
-        private static readonly Grammar Dice = DiceGrammar.Default;
+        private static readonly Grammar Dice = DiceLanguage.Default.Grammar;
 
         [DataTestMethod]
         [DataRow("15", "15")]

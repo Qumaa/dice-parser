@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.CommandLine;
 using System.Linq;
-using DiceRoll.Input.Parsing;
+using DiceRoll.Input.Parsing.Expressions;
 
 namespace DiceRoll
 {
@@ -48,28 +48,47 @@ namespace DiceRoll
 
         /// <summary>Элемент последовательности: со своим декоратором, если у него есть узел, иначе по самому значению.</summary>
         public PlotNode Decorate(SequenceElement element) =>
-            element.Expression is null ? DecorateValue(element.Node, element.Notation) : Decorate(element.Expression);
+            element.Decorate(this);
 
-        private PlotNode DecorateValue(INode node, string notation)
+        /// <summary>Значение без своего узла, описанное записью: «d6 = 4», «2d6 = 8», «d6 : 2 [3, 5]».</summary>
+        public PlotNode DecorateNotated(INode node, string notation)
         {
-            if (SequenceElements.IsSingleDie(node, out Die die))
-                return new PlotNode($"d{die.Faces} = {Values.Of(node)}");
+            if (TryDecorateSingleDie(node, out PlotNode die))
+                return die;
 
+            // a composite is a number made of its elements ("2d6 = 8"), a plain sequence is its elements
             if (node is ISequence<INode> sequence)
-            {
-                SequenceElement[] elements = SequenceElements.Of(null, sequence);
-
-                // a composite is a number made of its elements ("2d6 sum = 8"), a plain sequence is its elements
-                string line = node is IComposite
-                    ? $"{notation ?? "?"} = {Values.Of(node)}"
-                    : $"{notation} {Values.ListOf(elements.Select(x => x.Node))}".TrimStart();
-
-                return new PlotNode(line, elements.Select(Decorate).ToArray());
-            }
+                return DecorateSequence(sequence, node is IComposite
+                    ? $"{notation} = {Values.Of(node)}"
+                    : $"{notation} {Values.ListOf(sequence)}");
 
             string value = Values.Of(node);
-            return new PlotNode(notation is null || notation == value ? value : $"{notation} = {value}");
+            return new PlotNode(notation == value ? value : $"{notation} = {value}");
         }
+
+        /// <summary>Значение без своего узла и без записи: «4», «[1, 2]», «? = 8».</summary>
+        public PlotNode DecorateValue(INode node)
+        {
+            if (TryDecorateSingleDie(node, out PlotNode die))
+                return die;
+
+            if (node is ISequence<INode> sequence)
+                return DecorateSequence(sequence, node is IComposite ? $"? = {Values.Of(node)}" : Values.ListOf(sequence));
+
+            return new PlotNode(Values.Of(node));
+        }
+
+        private bool TryDecorateSingleDie(INode node, out PlotNode plot)
+        {
+            plot = SequenceElements.IsSingleDie(node, out Die die)
+                ? new PlotNode($"d{die.Faces} = {Values.Of(node)}")
+                : null;
+
+            return plot is not null;
+        }
+
+        private PlotNode DecorateSequence(ISequence<INode> sequence, string line) =>
+            new(line, SequenceElements.Of(sequence).Select(Decorate).ToArray());
 
         private NodeDecorator DecoratorOf(ExpressionNode node) =>
             _decorators.TryGetValue(node.Rule, out NodeDecorator decorator) ? decorator :

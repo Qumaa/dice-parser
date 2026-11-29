@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using DiceRoll.Input.Parsing.Grammars;
 
-namespace DiceRoll.Input.Parsing
+namespace DiceRoll.Input.Parsing.Expressions
 {
     /// <summary>
     /// Обработчики правил одной грамматики: превращают грамматическое дерево в итоговое,
@@ -24,10 +24,16 @@ namespace DiceRoll.Input.Parsing
         public IEnumerable<string> Rules => _handlers.Keys;
 
         /// <param name="input">Ввод, из которого получено дерево (для сообщений об ошибках).</param>
-        public ExpressionResult Build(string input, SyntaxNode root)
+        public ExpressionResult Build(string input, SyntaxNode root) =>
+            Build(input, root, ExpressionNames.Technical);
+
+        /// <param name="input">Ввод, из которого получено дерево (для сообщений об ошибках).</param>
+        /// <param name="names">Имена правил и типов для сообщений об ошибках.</param>
+        public ExpressionResult Build(string input, SyntaxNode root, ExpressionNames names)
         {
             ArgumentNullException.ThrowIfNull(input);
             ArgumentNullException.ThrowIfNull(root);
+            ArgumentNullException.ThrowIfNull(names);
 
             try
             {
@@ -36,57 +42,73 @@ namespace DiceRoll.Input.Parsing
             }
             catch (BuildFailedException exception)
             {
-                return new ExpressionError(exception.Error);
+                return new BuildFailure(exception.Error, names);
             }
         }
 
         internal bool TryGetHandler(string rule, out RuleHandler handler) =>
             _handlers.TryGetValue(rule, out handler);
 
-        internal bool TryCast(INode source, Type target, out INode result)
+        internal bool TryCast<T>(INode source, out T result) where T : INode
         {
             foreach (NodeCaster caster in _casters)
-                if (caster.TryCast(source, target, out result))
+                if (caster.TryCast(source, out result))
                     return true;
 
-            result = null;
+            result = default;
             return false;
         }
     }
 
     public sealed class HandlersTableBuilder
     {
-        private readonly List<(string Name, RuleHandler Handler)> _handlers = new();
+        private readonly List<HandlerRegistration> _handlers = new();
         private readonly List<NodeCaster> _casters = new();
 
-        /// <summary>Сравнение — это и <see cref="IAssertion"/>, поэтому приведение к нему есть по умолчанию.</summary>
-        public HandlersTableBuilder() =>
-            Cast<IOperation, IAssertion>(x => x.AsAssertion);
+        public HandlersTableBuilder() { }
+
+        private HandlersTableBuilder(HandlersTableBuilder source)
+        {
+            _handlers.AddRange(source._handlers);
+            _casters.AddRange(source._casters);
+        }
+
+        /// <summary>Зарегистрированные приведения (их типы нужны построителям поверх этого).</summary>
+        internal IEnumerable<NodeCaster> Casters => _casters;
 
         // every registration takes a rule or a group name; a group registers the handler for all its rules
 
+        public HandlersTableBuilder Handle(string name, Handler handler)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(name);
+            ArgumentNullException.ThrowIfNull(handler);
+
+            _handlers.Add(new HandlerRegistration(name, handler));
+            return this;
+        }
+
         /// <summary>Лист итогового дерева: обработчик получает текст правила целиком.</summary>
         public HandlersTableBuilder Operand(string name, Func<Substring, INode> parse) =>
-            Add(name, new OperandHandler(parse ?? throw new ArgumentNullException(nameof(parse))));
+            Handle(name, Handler.Operand(parse));
 
         public HandlersTableBuilder Unary<T>(string name, Func<T, INode> handler) where T : INode =>
-            Add(name, new UnaryHandler<T>(handler ?? throw new ArgumentNullException(nameof(handler))));
+            Handle(name, Handler.Unary(handler));
 
         public HandlersTableBuilder Binary<T1, T2>(string name, Func<T1, T2, INode> handler)
             where T1 : INode where T2 : INode =>
-            Add(name, new BinaryHandler<T1, T2>(handler ?? throw new ArgumentNullException(nameof(handler))));
+            Handle(name, Handler.Binary(handler));
 
         public HandlersTableBuilder Ternary<T1, T2, T3>(string name, Func<T1, T2, T3, INode> handler)
             where T1 : INode where T2 : INode where T3 : INode =>
-            Add(name, new TernaryHandler<T1, T2, T3>(handler ?? throw new ArgumentNullException(nameof(handler))));
+            Handle(name, Handler.Ternary(handler));
 
         /// <summary>Правило с единственным аргументом-списком (Loop / SeparatedBy).</summary>
         public HandlersTableBuilder List<T>(string name, Func<IReadOnlyList<T>, INode> handler) where T : INode =>
-            Add(name, new ListHandler<T>(handler ?? throw new ArgumentNullException(nameof(handler))));
+            Handle(name, Handler.List(handler));
 
         /// <summary>Правило с одним аргументом, которое ничего не строит само (например, скобки).</summary>
         public HandlersTableBuilder PassThrough(string name) =>
-            Add(name, PassThroughHandler.Instance);
+            Handle(name, Handler.PassThrough);
 
         /// <summary>Как использовать узел <typeparamref name="TSource"/> там, где ожидается <typeparamref name="TResult"/>.</summary>
         public HandlersTableBuilder Cast<TSource, TResult>(Func<TSource, TResult> cast)
@@ -97,6 +119,9 @@ namespace DiceRoll.Input.Parsing
             _casters.Add(new NodeCaster<TSource, TResult>(cast));
             return this;
         }
+
+        internal HandlersTableBuilder Clone() =>
+            new(this);
 
         /// <summary>
         /// Проверяет таблицу против грамматики: каждое имя существует, ни одно правило не получило два обработчика,
@@ -109,11 +134,12 @@ namespace DiceRoll.Input.Parsing
             Dictionary<string, RuleHandler> handlers = new();
             List<string> errors = new();
 
-            foreach ((string name, RuleHandler handler) in _handlers)
+            foreach (HandlerRegistration registration in _handlers)
             {
-                IReadOnlyList<string> rules = grammar.ExpandToRules(name);
+                string name = registration.Name;
+                RuleHandler handler = registration.Handler.Implementation;
 
-                if (rules is null)
+                if (!grammar.TryExpandToRules(name, out IReadOnlyList<string> rules))
                 {
                     errors.Add($"'{name}' is neither a rule nor a group of the grammar.");
                     continue;
@@ -127,13 +153,10 @@ namespace DiceRoll.Input.Parsing
                         continue;
                     }
 
-                    if (handler.Arity is not { } arity)
-                        continue;
-
                     int[] counts = grammar.ArgumentCounts(rule).ToArray();
 
-                    if (counts.Any(x => x != arity))
-                        errors.Add($"The handler of '{rule}' takes {arity} argument(s), " +
+                    if (counts.Any(x => !handler.Accepts(x)))
+                        errors.Add($"The handler of '{rule}' takes {handler.ExpectedArguments}, " +
                                    $"but the rule has {string.Join(" or ", counts)}.");
                 }
             }
@@ -144,12 +167,18 @@ namespace DiceRoll.Input.Parsing
             return new HandlersTable(handlers, _casters.ToArray());
         }
 
-        private HandlersTableBuilder Add(string name, RuleHandler handler)
+        /// <summary>Обработчик, зарегистрированный для правила или группы.</summary>
+        private sealed class HandlerRegistration
         {
-            ArgumentException.ThrowIfNullOrEmpty(name);
+            public string Name { get; }
 
-            _handlers.Add((name, handler));
-            return this;
+            public Handler Handler { get; }
+
+            public HandlerRegistration(string name, Handler handler)
+            {
+                Name = name;
+                Handler = handler;
+            }
         }
     }
 

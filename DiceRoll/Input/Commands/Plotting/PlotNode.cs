@@ -9,16 +9,18 @@ namespace DiceRoll
     /// </summary>
     internal sealed class PlotNode
     {
-        private static readonly PlotNode[] NoChildren = new PlotNode[0];
+        private static readonly PlotNode[] NoChildren = System.Array.Empty<PlotNode>();
 
         public string Line { get; }
 
         public IReadOnlyList<PlotNode> Children { get; }
 
-        public PlotNode(string line, IReadOnlyList<PlotNode> children = null)
+        public PlotNode(string line) : this(line, NoChildren) { }
+
+        public PlotNode(string line, IReadOnlyList<PlotNode> children)
         {
             Line = line;
-            Children = children ?? NoChildren;
+            Children = children;
         }
     }
 

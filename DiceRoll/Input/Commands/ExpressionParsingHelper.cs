@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.CommandLine;
-using DiceRoll.Input.Parsing;
+using DiceRoll.Input.Parsing.Expressions;
 
 namespace DiceRoll
 {
@@ -9,28 +9,15 @@ namespace DiceRoll
     {
         public static bool Try(IEnumerable<string> expression, IConsole errorOutput, out ExpressionTree output)
         {
-            ExpressionResult result;
-
-            try
-            {
-                result = ExpressionParser.Default.Parse(expression);
-            }
-            // todo: ambiguous input — let the user pick one of the readings instead
-            catch (NotSupportedException e)
-            {
-                errorOutput.WriteLine(e.Message);
-                output = null;
-                return false;
-            }
-
-            switch (result)
+            // todo: ambiguous input (AmbiguousExpression) — let the user pick one of the readings
+            switch (ExpressionParser.Default.Parse(expression))
             {
                 case BuiltExpression built:
                     output = built.Tree;
                     return true;
 
                 case ExpressionError error:
-                    errorOutput.WriteLine(error.Error.Message);
+                    errorOutput.WriteLine(error.Message);
                     break;
             }
 

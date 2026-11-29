@@ -22,7 +22,8 @@ namespace DiceRoll.Input.Parsing.Grammars
 
         private readonly Dictionary<ForestNode, List<SyntaxNode>> _trees = new();
         private readonly Dictionary<Item, List<SyntaxNode[]>> _sequences = new();
-        private readonly HashSet<object> _visiting = new();
+        private readonly HashSet<ForestNode> _visitingNodes = new();
+        private readonly HashSet<Item> _visitingItems = new();
 
         /// <param name="enforceRelations">
         /// false — собрать и запрещённые отношениями прочтения (нужно, чтобы объяснить ошибку).
@@ -40,7 +41,7 @@ namespace DiceRoll.Input.Parsing.Grammars
                 return cached;
 
             // a cycle in the grammar (A -> B -> A): don't unroll it
-            if (!_visiting.Add(node))
+            if (!_visitingNodes.Add(node))
                 return new List<SyntaxNode>();
 
             List<SyntaxNode> result = node switch
@@ -53,7 +54,7 @@ namespace DiceRoll.Input.Parsing.Grammars
                 _ => throw new ArgumentOutOfRangeException(nameof(node))
             };
 
-            _visiting.Remove(node);
+            _visitingNodes.Remove(node);
             _trees[node] = result;
 
             return result;
@@ -101,7 +102,7 @@ namespace DiceRoll.Input.Parsing.Grammars
             if (_sequences.TryGetValue(item, out List<SyntaxNode[]> cached))
                 return cached;
 
-            if (!_visiting.Add(item))
+            if (!_visitingItems.Add(item))
                 return new List<SyntaxNode[]>();
 
             List<SyntaxNode[]> result = new();
@@ -134,7 +135,7 @@ namespace DiceRoll.Input.Parsing.Grammars
             }
 
             done:
-            _visiting.Remove(item);
+            _visitingItems.Remove(item);
             _sequences[item] = result;
 
             return result;
@@ -146,8 +147,8 @@ namespace DiceRoll.Input.Parsing.Grammars
                 return;
 
             List<SyntaxNode> losers = trees
-                .Where(t => t.RuleId >= 0 &&
-                            trees.Any(u => u.RuleId >= 0 && _grammar.Relations.Prefers(u.RuleId, t.RuleId)))
+                .Where(t => t is RuleNode loser &&
+                            trees.Any(u => u is RuleNode winner && _grammar.Relations.Prefers(winner.RuleId, loser.RuleId)))
                 .ToList();
 
             foreach (SyntaxNode loser in losers)

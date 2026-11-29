@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using DiceRoll.Input.Parsing.Grammars;
 
-namespace DiceRoll.Input.Parsing
+namespace DiceRoll.Input.Parsing.Expressions
 {
     /// <summary>
     /// Превращает узел правила в узел ядра. Аргументы обработчика — дети узла без литералов
@@ -11,8 +11,11 @@ namespace DiceRoll.Input.Parsing
     /// </summary>
     internal abstract class RuleHandler
     {
-        /// <summary>Сколько аргументов ожидает обработчик; null — не важно (операнд читает текст целиком).</summary>
-        public abstract int? Arity { get; }
+        /// <summary>Подходит ли обработчик правилу с <paramref name="argumentCount"/> аргументами.</summary>
+        public abstract bool Accepts(int argumentCount);
+
+        /// <summary>Сколько аргументов ожидает обработчик — для сообщения о несовпадении.</summary>
+        public abstract string ExpectedArguments { get; }
 
         public abstract ExpressionNode Handle(RuleNode node, TreeBuilder builder);
     }
@@ -22,21 +25,25 @@ namespace DiceRoll.Input.Parsing
     {
         private readonly Func<Substring, INode> _parse;
 
-        public override int? Arity => null;
+        // an operand reads the whole text, whatever its pattern consists of
+        public override bool Accepts(int argumentCount) =>
+            true;
+
+        public override string ExpectedArguments => "any number of arguments";
 
         public OperandHandler(Func<Substring, INode> parse) =>
             _parse = parse;
 
         public override ExpressionNode Handle(RuleNode node, TreeBuilder builder) =>
-            new(builder.Invoke(node, () => _parse(node.Text)), node, null);
+            new(builder.Invoke(node, () => _parse(node.Text)), node, Array.Empty<ExpressionNode>());
     }
 
     /// <summary>Возвращает свой единственный аргумент как есть (например, скобки).</summary>
-    internal sealed class PassThroughHandler : RuleHandler
+    internal sealed class PassThroughHandler : FixedArityHandler
     {
         public static readonly PassThroughHandler Instance = new();
 
-        public override int? Arity => 1;
+        public override int Arity => 1;
 
         private PassThroughHandler() { }
 
@@ -44,12 +51,23 @@ namespace DiceRoll.Input.Parsing
             builder.Build(builder.Arguments(node, 1)[0], node.Name);
     }
 
+    /// <summary>Обработчик с постоянным числом аргументов.</summary>
+    internal abstract class FixedArityHandler : RuleHandler
+    {
+        public abstract int Arity { get; }
+
+        public sealed override bool Accepts(int argumentCount) =>
+            argumentCount == Arity;
+
+        public sealed override string ExpectedArguments => $"{Arity} argument(s)";
+    }
+
     /// <summary>Оператор, все аргументы которого — узлы ядра.</summary>
-    internal abstract class OperatorHandler : RuleHandler
+    internal abstract class OperatorHandler : FixedArityHandler
     {
         public sealed override ExpressionNode Handle(RuleNode node, TreeBuilder builder)
         {
-            ExpressionNode[] arguments = builder.Arguments(node, Arity.Value)
+            ExpressionNode[] arguments = builder.Arguments(node, Arity)
                 .Select(x => builder.Build(x, node.Name))
                 .ToArray();
 
@@ -64,7 +82,7 @@ namespace DiceRoll.Input.Parsing
     {
         private readonly Func<T, INode> _handler;
 
-        public override int? Arity => 1;
+        public override int Arity => 1;
 
         public UnaryHandler(Func<T, INode> handler) =>
             _handler = handler;
@@ -81,7 +99,7 @@ namespace DiceRoll.Input.Parsing
     {
         private readonly Func<T1, T2, INode> _handler;
 
-        public override int? Arity => 2;
+        public override int Arity => 2;
 
         public BinaryHandler(Func<T1, T2, INode> handler) =>
             _handler = handler;
@@ -100,7 +118,7 @@ namespace DiceRoll.Input.Parsing
     {
         private readonly Func<T1, T2, T3, INode> _handler;
 
-        public override int? Arity => 3;
+        public override int Arity => 3;
 
         public TernaryHandler(Func<T1, T2, T3, INode> handler) =>
             _handler = handler;
@@ -116,11 +134,11 @@ namespace DiceRoll.Input.Parsing
     }
 
     /// <summary>Правило с единственным аргументом-списком (Loop / SeparatedBy): получает все элементы.</summary>
-    internal sealed class ListHandler<T> : RuleHandler where T : INode
+    internal sealed class ListHandler<T> : FixedArityHandler where T : INode
     {
         private readonly Func<IReadOnlyList<T>, INode> _handler;
 
-        public override int? Arity => 1;
+        public override int Arity => 1;
 
         public ListHandler(Func<IReadOnlyList<T>, INode> handler) =>
             _handler = handler;

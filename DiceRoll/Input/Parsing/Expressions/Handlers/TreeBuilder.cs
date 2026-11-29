@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using DiceRoll.Input.Parsing.Grammars;
 
-namespace DiceRoll.Input.Parsing
+namespace DiceRoll.Input.Parsing.Expressions
 {
     /// <summary>
     /// Один проход построения: от корня грамматического дерева вниз, где каждый обработчик сначала
@@ -49,8 +49,8 @@ namespace DiceRoll.Input.Parsing
             if (argument.Node is T typed)
                 return typed;
 
-            if (_table.TryCast(argument.Node, typeof(T), out INode cast) && cast is T castTyped)
-                return castTyped;
+            if (_table.TryCast(argument.Node, out T cast))
+                return cast;
 
             throw Fail(new ArgumentTypeError(Input, argument.Syntax, parent.Name, typeof(T), argument.Node.GetType()));
         }

@@ -40,13 +40,26 @@ namespace DiceRoll.Input.Parsing.Grammars
 
     public sealed class ErrorResult : ParseResult
     {
+        private readonly DisplayNames _names;
+
         public ParseError Error { get; }
 
-        internal ErrorResult(string input, ParseError error) : base(input) =>
+        /// <summary>Описание ошибки с именами языка, которым разбирался ввод.</summary>
+        public string Message => Error.Format(_names);
+
+        internal ErrorResult(string input, ParseError error) : this(input, error, DisplayNames.Technical) { }
+
+        internal ErrorResult(string input, ParseError error, DisplayNames names) : base(input)
+        {
             Error = error;
+            _names = names;
+        }
+
+        internal ErrorResult WithNames(DisplayNames names) =>
+            new(Input, Error, names);
 
         public override string ToString() =>
-            Error.ToString();
+            Message;
     }
 
     public abstract class ParseError
@@ -59,17 +72,26 @@ namespace DiceRoll.Input.Parsing.Grammars
         private protected ParseError(string input) =>
             Input = input;
 
-        /// <summary>Многострочное описание: что произошло, где (с указателем под вводом) и почему.</summary>
-        public abstract string Message { get; }
+        /// <summary>Многострочное описание: что произошло, где (с указателем под вводом) и почему — с техническими именами.</summary>
+        public string Message => Format(DisplayNames.Technical);
+
+        /// <summary>То же, что <see cref="Message"/>, но правила, группы и типы названы через <paramref name="names"/>.</summary>
+        public abstract string Format(DisplayNames names);
 
         public override string ToString() =>
             Message;
 
+        private protected string Pointer(int position, int length = 1, string indent = "  ") =>
+            InputPointer.Draw(Input, position, length, indent);
+    }
+
+    internal static class InputPointer
+    {
         /// <summary>Ввод и строка с «^» под участком [position, position + length).</summary>
-        private protected string Pointer(int position, int length = 1, string indent = "  ")
+        public static string Draw(string input, int position, int length = 1, string indent = "  ")
         {
             // keep columns aligned: every character of the input takes exactly one column
-            string line = new(Input.Select(c => char.IsWhiteSpace(c) ? ' ' : c).ToArray());
+            string line = new(input.Select(c => char.IsWhiteSpace(c) ? ' ' : c).ToArray());
             string marks = new string(' ', position) + new string('^', Math.Max(1, length));
 
             return $"{indent}{line}{Environment.NewLine}{indent}{marks}";
@@ -80,17 +102,19 @@ namespace DiceRoll.Input.Parsing.Grammars
     {
         public override int Position => 0;
 
-        public override string Message => "Input is empty.";
-
         internal EmptyInputError(string input) : base(input) { }
+
+        public override string Format(DisplayNames names) =>
+            "Input is empty.";
     }
 
     /// <summary>Текст в какой-то позиции не подходит ни под одно продолжение.</summary>
     public sealed class SyntaxError : ParseError
     {
-        private readonly string _start;
-
         public override int Position { get; }
+
+        /// <summary>Правило или группа, которой должен был соответствовать ввод.</summary>
+        public string Start { get; }
 
         /// <summary>Что ожидалось в <see cref="Position"/> и какими правилами.</summary>
         public IReadOnlyList<ExpectedTerminal> Expected { get; }
@@ -103,38 +127,35 @@ namespace DiceRoll.Input.Parsing.Grammars
         internal SyntaxError(string input, string start, int position, IReadOnlyList<ExpectedTerminal> expected,
             int readablePrefixEnd) : base(input)
         {
-            _start = start;
+            Start = start;
             Position = position;
             Expected = expected;
             ReadablePrefixEnd = readablePrefixEnd;
         }
 
-        public override string Message
+        public override string Format(DisplayNames names)
         {
-            get
+            string found = Position >= Input.Length ? "end of input" : $"'{Input[Position]}'";
+            StringBuilder builder = new();
+
+            builder.AppendLine($"Unexpected {found} at position {Position}:");
+            builder.Append(Pointer(Position));
+
+            if (Expected.Count > 0)
             {
-                string found = Position >= Input.Length ? "end of input" : $"'{Input[Position]}'";
-                StringBuilder builder = new();
-
-                builder.AppendLine($"Unexpected {found} at position {Position}:");
-                builder.Append(Pointer(Position));
-
-                if (Expected.Count > 0)
-                {
-                    builder.AppendLine();
-                    builder.Append($"Expected: {string.Join(", ", Expected)}.");
-                }
-
-                if (ReadablePrefixEnd > 0)
-                {
-                    builder.AppendLine();
-                    builder.Append(
-                        $"'{Input.Substring(0, ReadablePrefixEnd).Trim()}' alone reads as '{_start}', " +
-                        $"but '{Input.Substring(ReadablePrefixEnd).Trim()}' after it doesn't fit.");
-                }
-
-                return builder.ToString();
+                builder.AppendLine();
+                builder.Append($"Expected: {string.Join(", ", Expected.Select(x => x.Format(names)))}.");
             }
+
+            if (ReadablePrefixEnd > 0)
+            {
+                builder.AppendLine();
+                builder.Append(
+                    $"'{Input.Substring(0, ReadablePrefixEnd).Trim()}' alone reads as '{names.Of(Start)}', " +
+                    $"but '{Input.Substring(ReadablePrefixEnd).Trim()}' after it doesn't fit.");
+            }
+
+            return builder.ToString();
         }
     }
 
@@ -151,43 +172,44 @@ namespace DiceRoll.Input.Parsing.Grammars
             WantedBy = wantedBy;
         }
 
+        public string Format(DisplayNames names) =>
+            $"{Description} ({string.Join(", ", WantedBy.Select(names.Of).Distinct())})";
+
         public override string ToString() =>
-            $"{Description} ({string.Join(", ", WantedBy)})";
+            Format(DisplayNames.Technical);
     }
 
     /// <summary>Ввод распознаётся, но каждое его прочтение нарушает какое-то отношение грамматики.</summary>
     public sealed class RelationError : ParseError
     {
-        private readonly string _start;
-
         public override int Position => Readings.Count > 0 ? Readings[0].Child.Position : 0;
+
+        /// <summary>Правило или группа, которой должен был соответствовать ввод.</summary>
+        public string Start { get; }
 
         /// <summary>Отброшенные прочтения (не больше нескольких) с первым нарушением в каждом.</summary>
         public IReadOnlyList<RejectedReading> Readings { get; }
 
         internal RelationError(string input, string start, IReadOnlyList<RejectedReading> readings) : base(input)
         {
-            _start = start;
+            Start = start;
             Readings = readings;
         }
 
-        public override string Message
+        public override string Format(DisplayNames names)
         {
-            get
+            StringBuilder builder = new();
+            builder.Append($"'{Input.Trim()}' reads as '{names.Of(Start)}' only in ways forbidden by the grammar relations:");
+
+            foreach (RejectedReading reading in Readings)
             {
-                StringBuilder builder = new();
-                builder.Append($"'{Input.Trim()}' reads as '{_start}' only in ways forbidden by the grammar relations:");
-
-                foreach (RejectedReading reading in Readings)
-                {
-                    builder.AppendLine();
-                    builder.AppendLine($"  {reading.Tree}");
-                    builder.AppendLine($"    '{reading.Child.Text}' can't be here: {reading.Reason}");
-                    builder.Append(Pointer(reading.Child.Position, reading.Child.Length, "    "));
-                }
-
-                return builder.ToString();
+                builder.AppendLine();
+                builder.AppendLine($"  {reading.Tree}");
+                builder.AppendLine($"    '{reading.Child.Text}' can't be here: {reading.Violation.Format(names)}");
+                builder.Append(Pointer(reading.Child.Position, reading.Child.Length, "    "));
             }
+
+            return builder.ToString();
         }
     }
 
@@ -199,14 +221,18 @@ namespace DiceRoll.Input.Parsing.Grammars
 
         public SyntaxNode Child { get; }
 
-        public string Reason { get; }
+        /// <summary>Какое отношение нарушено.</summary>
+        public RelationViolation Violation { get; }
 
-        internal RejectedReading(SyntaxNode tree, RuleNode parent, SyntaxNode child, string reason)
+        /// <summary>Объяснение нарушения с техническими именами.</summary>
+        public string Reason => Violation.ToString();
+
+        internal RejectedReading(SyntaxNode tree, RuleNode parent, SyntaxNode child, RelationViolation violation)
         {
             Tree = tree;
             Parent = parent;
             Child = child;
-            Reason = reason;
+            Violation = violation;
         }
     }
 

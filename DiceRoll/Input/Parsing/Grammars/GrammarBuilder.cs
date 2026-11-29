@@ -26,71 +26,9 @@ namespace DiceRoll.Input.Parsing.Grammars
             if (_definition.Rules.Any(x => x.Name == name))
                 throw new ArgumentException($"Rule '{name}' is already declared.", nameof(name));
 
-            _definition.Rules.Add((name, pattern));
+            _definition.Rules.Add(new RuleDeclaration(name, pattern));
             return this;
         }
-
-        /// <summary>
-        /// Одно правило в нескольких вариантах — по одному на каждый тип из <paramref name="types"/>.
-        /// <paramref name="pattern"/> получает тип и строит паттерн, в котором этот тип можно использовать
-        /// несколько раз: так все такие места гарантированно будут одного типа (например, обе ветви
-        /// «bool ? T : T»).
-        /// <para>
-        /// Вариант называется <c>name&lt;тип&gt;</c> (см. <see cref="OverloadName"/>) и добавляется в группу
-        /// результата — по умолчанию в группу самого типа. Все варианты также собираются в группу
-        /// <paramref name="name"/>, так что отношения можно объявлять как для всех вариантов сразу, так и для одного.
-        /// </para>
-        /// </summary>
-        /// <param name="resultGroup">
-        /// В какую группу добавить вариант для данного типа; null — не добавлять никуда.
-        /// По умолчанию — в группу самого типа.
-        /// </param>
-        /// <param name="preferInOrder">
-        /// Если один и тот же текст читается несколькими вариантами (например, значение входит сразу в два типа),
-        /// предпочесть тот, чей тип указан раньше.
-        /// </param>
-        public GrammarBuilder Overloaded(string name, IEnumerable<string> types, Func<string, Pattern> pattern,
-            Func<string, string> resultGroup = null, bool preferInOrder = false)
-        {
-            ValidateName(name);
-            ArgumentNullException.ThrowIfNull(types);
-            ArgumentNullException.ThrowIfNull(pattern);
-
-            string[] typeList = types.Distinct().ToArray();
-
-            if (typeList.Length == 0)
-                throw new ArgumentException("At least one type is required.", nameof(types));
-
-            string[] overloads = new string[typeList.Length];
-
-            for (int i = 0; i < typeList.Length; i++)
-            {
-                string type = typeList[i];
-                ValidateName(type);
-
-                overloads[i] = OverloadName(name, type);
-                Rule(overloads[i], pattern(type) ?? throw new ArgumentException(
-                    $"The pattern of '{overloads[i]}' is null.", nameof(pattern)));
-
-                string group = resultGroup is null ? type : resultGroup(type);
-
-                if (group is not null)
-                    Group(group, overloads[i]);
-            }
-
-            Group(name, overloads);
-
-            if (preferInOrder)
-                for (int i = 0; i < overloads.Length; i++)
-                for (int j = i + 1; j < overloads.Length; j++)
-                    Prefer(overloads[i], overloads[j]);
-
-            return this;
-        }
-
-        /// <summary>Имя варианта правила, созданного <see cref="Overloaded"/>.</summary>
-        public static string OverloadName(string name, string type) =>
-            $"{name}<{type}>";
 
         /// <summary>
         /// Создаёт группу или добавляет участников в существующую. Участником может быть правило или другая группа.
@@ -129,18 +67,7 @@ namespace DiceRoll.Input.Parsing.Grammars
             ValidateName(tighter);
             ValidateName(looser);
 
-            _definition.Tighter.Add((tighter, looser));
-            return this;
-        }
-
-        /// <summary>Сокращение: каждый уровень связывает сильнее следующего (от самого сильного к самому слабому).</summary>
-        public GrammarBuilder Precedence(params string[] levels)
-        {
-            ArgumentNullException.ThrowIfNull(levels);
-
-            for (int i = 0; i + 1 < levels.Length; i++)
-                Tighter(levels[i], levels[i + 1]);
-
+            _definition.Tighter.Add(new OrderDeclaration(tighter, looser));
             return this;
         }
 
@@ -153,33 +80,51 @@ namespace DiceRoll.Input.Parsing.Grammars
             ValidateName(preferred);
             ValidateName(over);
 
-            _definition.Preferences.Add((preferred, over));
+            _definition.Preferences.Add(new OrderDeclaration(preferred, over));
             return this;
         }
 
         /// <summary>Узел из этого набора не может стоять последним элементом другого узла из этого же набора.</summary>
         public GrammarBuilder LeftAssociative(params string[] names) =>
-            Associative(names, left: true);
+            Associative(new LeftAssociativity(Validated(names)));
 
         /// <summary>Узел из этого набора не может стоять первым элементом другого узла из этого же набора.</summary>
         public GrammarBuilder RightAssociative(params string[] names) =>
-            Associative(names, left: false);
+            Associative(new RightAssociativity(Validated(names)));
 
         public Grammar Build() =>
             GrammarCompiler.Compile(_definition.Clone());
 
-        private GrammarBuilder Associative(string[] names, bool left)
+        internal GrammarBuilder Clone() =>
+            new(_definition);
+
+        private GrammarBuilder Associative(AssociativityDeclaration declaration)
+        {
+            _definition.Associativity.Add(declaration);
+            return this;
+        }
+
+        private static string[] Validated(string[] names)
         {
             ArgumentNullException.ThrowIfNull(names);
 
             foreach (string name in names)
                 ValidateName(name);
 
-            _definition.Associativity.Add((names.ToArray(), left));
-            return this;
+            return names;
         }
 
-        private static void ValidateName(string name)
+        /// <summary>
+        /// Имя варианта перегрузки (<see cref="GrammarBuilderExtensions.Overloaded"/>): полная сигнатура или, если все
+        /// её места одного типа, только этот тип (так называются варианты, когда все сигнатуры одной длины).
+        /// </summary>
+        public static string OverloadName(string name, params string[] signature)
+        {
+            OverloadSignature typed = new(signature);
+            return new OverloadNaming(name, new[] { typed }).VariantOf(typed).Name;
+        }
+
+        internal static void ValidateName(string name)
         {
             ArgumentException.ThrowIfNullOrEmpty(name);
 
@@ -190,12 +135,12 @@ namespace DiceRoll.Input.Parsing.Grammars
 
     internal sealed class GrammarDefinition
     {
-        public readonly List<(string Name, Pattern Pattern)> Rules = new();
+        public readonly List<RuleDeclaration> Rules = new();
         public readonly Dictionary<string, List<string>> Groups = new();
         public readonly List<string> GroupOrder = new();
-        public readonly List<(string Over, string Under)> Tighter = new();
-        public readonly List<(string Over, string Under)> Preferences = new();
-        public readonly List<(string[] Names, bool Left)> Associativity = new();
+        public readonly List<OrderDeclaration> Tighter = new();
+        public readonly List<OrderDeclaration> Preferences = new();
+        public readonly List<AssociativityDeclaration> Associativity = new();
 
         public GrammarDefinition Clone()
         {

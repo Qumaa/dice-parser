@@ -14,42 +14,45 @@ namespace DiceRoll.Input.Parsing.Grammars
         private readonly IReadOnlyList<NonTerminal> _nonTerminals;
         private readonly Ordering _tighter;
         private readonly Ordering _prefer;
-        private readonly Dictionary<(int Parent, int Child), string> _forbiddenLast;
-        private readonly Dictionary<(int Parent, int Child), string> _forbiddenFirst;
+        private readonly Dictionary<(int Parent, int Child), List<AssociativityDeclaration>> _associativity;
 
         private RelationTable(IReadOnlyList<NonTerminal> nonTerminals, Ordering tighter, Ordering prefer,
-            Dictionary<(int, int), string> forbiddenLast, Dictionary<(int, int), string> forbiddenFirst)
+            Dictionary<(int, int), List<AssociativityDeclaration>> associativity)
         {
             _nonTerminals = nonTerminals;
             _tighter = tighter;
             _prefer = prefer;
-            _forbiddenLast = forbiddenLast;
-            _forbiddenFirst = forbiddenFirst;
+            _associativity = associativity;
         }
 
         /// <summary>Может ли дерево <paramref name="child"/> стоять в позиции <paramref name="slot"/> продукции.</summary>
         public bool IsAllowed(Production parent, int slot, SyntaxNode child) =>
             parent.Owner is not RuleSymbol ||
-            child.RuleId < 0 ||
-            Explain(parent.Owner.Index, slot, parent.Length, child) is null;
+            child is not RuleNode rule ||
+            !TryExplain(parent.Owner.Index, slot, parent.Length, rule, out _);
 
-        /// <summary>Почему <paramref name="child"/> не может стоять в позиции <paramref name="slot"/>, или null, если может.</summary>
-        public string Explain(int parent, int slot, int slotCount, SyntaxNode child)
+        /// <summary>Почему <paramref name="child"/> не может стоять в позиции <paramref name="slot"/>; false — может.</summary>
+        public bool TryExplain(int parent, int slot, int slotCount, RuleNode child, out RelationViolation violation)
         {
             int childId = child.RuleId;
             string parentName = _nonTerminals[parent].Name;
             string childName = _nonTerminals[childId].Name;
 
             if (_tighter.Has(parent, childId) && CanBeMisread(slot, slotCount, child))
-                return $"'{parentName}' binds tighter than '{childName}' ({_tighter.Reason(parent, childId)})";
+            {
+                violation = new PrecedenceViolation(parentName, childName, _tighter.Reason(parent, childId));
+                return true;
+            }
 
-            if (slot == slotCount - 1 && _forbiddenLast.TryGetValue((parent, childId), out string left))
-                return $"'{childName}' can't be the last element of '{parentName}' ({left})";
+            if (_associativity.TryGetValue((parent, childId), out List<AssociativityDeclaration> declarations) &&
+                declarations.FirstOrDefault(x => x.Forbids(slot, slotCount)) is { } declaration)
+            {
+                violation = new AssociativityViolation(parentName, childName, declaration);
+                return true;
+            }
 
-            if (slot == 0 && _forbiddenFirst.TryGetValue((parent, childId), out string right))
-                return $"'{childName}' can't be the first element of '{parentName}' ({right})";
-
-            return null;
+            violation = null;
+            return false;
         }
 
         /// <summary>
@@ -81,27 +84,26 @@ namespace DiceRoll.Input.Parsing.Grammars
             Ordering tighter = Ordering.Resolve("Tighter", definition.Tighter, expander, nonTerminals.Count, NameOf, errors);
             Ordering prefer = Ordering.Resolve("Prefer", definition.Preferences, expander, nonTerminals.Count, NameOf, errors);
 
-            Dictionary<(int, int), string> forbiddenLast = new();
-            Dictionary<(int, int), string> forbiddenFirst = new();
+            Dictionary<(int, int), List<AssociativityDeclaration>> associativity = new();
 
-            foreach ((string[] names, bool left) in definition.Associativity)
+            foreach (AssociativityDeclaration declaration in definition.Associativity)
             {
-                int[] rules = names
-                    .Select(expander.Expand)
-                    .Where(x => x is not null)
-                    .SelectMany(x => x.Keys)
+                int[] rules = declaration.Names
+                    .SelectMany(x => expander.TryExpand(x, out Dictionary<int, int> depths) ? depths.Keys : Enumerable.Empty<int>())
                     .Distinct()
                     .ToArray();
 
-                string declaration = $"{(left ? "LeftAssociative" : "RightAssociative")}({string.Join(", ", names)})";
-                Dictionary<(int, int), string> target = left ? forbiddenLast : forbiddenFirst;
-
                 foreach (int parent in rules)
                 foreach (int child in rules)
-                    target.TryAdd((parent, child), declaration);
+                {
+                    if (!associativity.TryGetValue((parent, child), out List<AssociativityDeclaration> list))
+                        associativity[(parent, child)] = list = new List<AssociativityDeclaration>();
+
+                    list.Add(declaration);
+                }
             }
 
-            return new RelationTable(nonTerminals, tighter, prefer, forbiddenLast, forbiddenFirst);
+            return new RelationTable(nonTerminals, tighter, prefer, associativity);
         }
 
         /// <summary>Раскрывает имя до конкретных правил с глубиной вложенности в группы.</summary>
@@ -110,6 +112,7 @@ namespace DiceRoll.Input.Parsing.Grammars
             private readonly Dictionary<string, NonTerminal> _named;
             private readonly List<string> _errors;
             private readonly Dictionary<string, Dictionary<int, int>> _cache = new();
+            private readonly HashSet<string> _unknown = new();
 
             public Expander(Dictionary<string, NonTerminal> named, List<string> errors)
             {
@@ -117,18 +120,21 @@ namespace DiceRoll.Input.Parsing.Grammars
                 _errors = errors;
             }
 
-            public Dictionary<int, int> Expand(string name)
+            /// <summary>Правила внутри <paramref name="name"/> с глубиной; false (с ошибкой сборки), если имени нет.</summary>
+            public bool TryExpand(string name, out Dictionary<int, int> depths)
             {
-                if (_cache.TryGetValue(name, out Dictionary<int, int> cached))
-                    return cached;
+                if (_cache.TryGetValue(name, out depths))
+                    return true;
 
                 if (!_named.TryGetValue(name, out NonTerminal root))
                 {
-                    _errors.Add($"Relation references unknown name '{name}'.");
-                    return _cache[name] = null;
+                    if (_unknown.Add(name))
+                        _errors.Add($"Relation references unknown name '{name}'.");
+
+                    return false;
                 }
 
-                Dictionary<int, int> depths = new();
+                depths = new Dictionary<int, int>();
                 HashSet<NonTerminal> visited = new() { root };
                 Queue<(NonTerminal, int)> queue = new();
                 queue.Enqueue((root, 0));
@@ -149,7 +155,8 @@ namespace DiceRoll.Input.Parsing.Grammars
                             queue.Enqueue((member, depth + 1));
                 }
 
-                return _cache[name] = depths;
+                _cache[name] = depths;
+                return true;
             }
         }
 
@@ -157,18 +164,18 @@ namespace DiceRoll.Input.Parsing.Grammars
         private sealed class Ordering
         {
             private readonly bool[,] _order;
-            private readonly string[,] _reasons;
+            private readonly OrderReason[,] _reasons;
 
             private Ordering(int size)
             {
                 _order = new bool[size, size];
-                _reasons = new string[size, size];
+                _reasons = new OrderReason[size, size];
             }
 
             public bool Has(int over, int under) =>
                 _order[over, under];
 
-            public string Reason(int over, int under) =>
+            public OrderReason Reason(int over, int under) =>
                 _reasons[over, under];
 
             private readonly struct Candidate
@@ -177,9 +184,9 @@ namespace DiceRoll.Input.Parsing.Grammars
                 public readonly int LowDepth;
                 public readonly int HighDepth;
                 public readonly int Winner;
-                public readonly string Declaration;
+                public readonly DeclaredOrder Declaration;
 
-                public Candidate(int lowDepth, int highDepth, int winner, string declaration)
+                public Candidate(int lowDepth, int highDepth, int winner, DeclaredOrder declaration)
                 {
                     LowDepth = lowDepth;
                     HighDepth = highDepth;
@@ -192,20 +199,21 @@ namespace DiceRoll.Input.Parsing.Grammars
                     (LowDepth < other.LowDepth || HighDepth < other.HighDepth);
             }
 
-            public static Ordering Resolve(string relation, List<(string Over, string Under)> declarations,
+            public static Ordering Resolve(string relation, List<OrderDeclaration> declarations,
                 Expander expander, int size, Func<int, string> nameOf, List<string> errors)
             {
                 Dictionary<(int, int), List<Candidate>> candidates = new();
 
-                foreach ((string over, string under) in declarations)
+                foreach (OrderDeclaration order in declarations)
                 {
-                    Dictionary<int, int> overRules = expander.Expand(over);
-                    Dictionary<int, int> underRules = expander.Expand(under);
+                    // both sides are expanded so that each unknown name is reported
+                    bool overKnown = expander.TryExpand(order.Over, out Dictionary<int, int> overRules);
+                    bool underKnown = expander.TryExpand(order.Under, out Dictionary<int, int> underRules);
 
-                    if (overRules is null || underRules is null)
+                    if (!overKnown || !underKnown)
                         continue;
 
-                    string declaration = $"{relation}({over}, {under})";
+                    DeclaredOrder declaration = new(relation, order.Over, order.Under);
 
                     foreach ((int x, int dx) in overRules)
                     foreach ((int y, int dy) in underRules)
@@ -237,7 +245,7 @@ namespace DiceRoll.Input.Parsing.Grammars
 
                     if (mostSpecific.Any(c => c.Winner != winner))
                     {
-                        string conflicting = string.Join(", ", mostSpecific.Select(c => c.Declaration).Distinct());
+                        string conflicting = string.Join(", ", mostSpecific.Select(c => c.Declaration.Format(DisplayNames.Technical)).Distinct());
                         errors.Add(
                             $"Conflicting {relation} relations between '{nameOf(low)}' and '{nameOf(high)}': " +
                             $"{conflicting}. Declare a more specific relation for this pair.");
@@ -276,7 +284,7 @@ namespace DiceRoll.Input.Parsing.Grammars
                             continue;
 
                         _order[i, j] = true;
-                        _reasons[i, j] = $"transitively: '{nameOf(i)}' over '{nameOf(k)}' over '{nameOf(j)}'";
+                        _reasons[i, j] = new TransitiveOrder(nameOf(i), nameOf(k), nameOf(j));
                     }
                 }
             }

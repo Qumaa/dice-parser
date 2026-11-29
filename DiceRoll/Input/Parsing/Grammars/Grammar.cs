@@ -87,40 +87,66 @@ namespace DiceRoll.Input.Parsing.Grammars
         /// <summary>Собирает прочтения без учёта отношений и находит в каждом первое нарушение.</summary>
         private RelationError ExplainRejection(string input, NonTerminal start, SymbolForestNode root)
         {
-            RejectedReading[] readings = new ForestReader(this, input, enforceRelations: false)
-                .Trees(root)
-                .Select(tree => FindViolation(tree, tree))
-                .Where(x => x is not null)
-                .Take(MaxRejectedReadings)
-                .ToArray();
+            List<RejectedReading> readings = new();
 
-            return new RelationError(input, start.Name, readings);
+            foreach (SyntaxNode tree in new ForestReader(this, input, enforceRelations: false).Trees(root))
+            {
+                if (!TryFindViolation(tree, tree, out RejectedReading reading))
+                    continue;
+
+                readings.Add(reading);
+
+                if (readings.Count == MaxRejectedReadings)
+                    break;
+            }
+
+            return new RelationError(input, start.Name, readings.ToArray());
         }
 
-        private RejectedReading FindViolation(SyntaxNode tree, SyntaxNode node)
+        private bool TryFindViolation(SyntaxNode tree, SyntaxNode node, out RejectedReading reading)
         {
             for (int i = 0; i < node.Children.Count; i++)
             {
                 SyntaxNode child = node.Children[i];
 
-                if (node is RuleNode parent && child.RuleId >= 0 &&
-                    Relations.Explain(parent.RuleId, i, parent.Children.Count, child) is { } reason)
-                    return new RejectedReading(tree, parent, child, reason);
+                if (node is RuleNode parent && child is RuleNode rule &&
+                    Relations.TryExplain(parent.RuleId, i, parent.Children.Count, rule, out RelationViolation reason))
+                {
+                    reading = new RejectedReading(tree, parent, child, reason);
+                    return true;
+                }
 
-                if (FindViolation(tree, child) is { } nested)
-                    return nested;
+                if (TryFindViolation(tree, child, out reading))
+                    return true;
             }
 
-            return null;
+            reading = null;
+            return false;
         }
 
-        /// <summary>Правило — само себя, группа — все правила, входящие в неё (в том числе через вложенные группы).</summary>
-        internal IReadOnlyList<string> ExpandToRules(string name)
+        /// <summary>Прямые участники группы (правила и группы); false, если это не группа.</summary>
+        internal bool TryGetMembers(string group, out IReadOnlyList<string> members)
+        {
+            members = _named.TryGetValue(group, out NonTerminal symbol) && symbol is GroupSymbol
+                ? symbol.Productions.Select(x => ((NonTerminal)x.Symbols[0]).Name).ToArray()
+                : null;
+
+            return members is not null;
+        }
+
+        /// <summary>
+        /// Правило — само себя, группа — все правила, входящие в неё (в том числе через вложенные группы);
+        /// false, если такого имени нет.
+        /// </summary>
+        internal bool TryExpandToRules(string name, out IReadOnlyList<string> rules)
         {
             if (!_named.TryGetValue(name, out NonTerminal root))
-                return null;
+            {
+                rules = null;
+                return false;
+            }
 
-            List<string> rules = new();
+            List<string> found = new();
             HashSet<NonTerminal> visited = new() { root };
             Queue<NonTerminal> queue = new();
             queue.Enqueue(root);
@@ -131,7 +157,7 @@ namespace DiceRoll.Input.Parsing.Grammars
 
                 if (current is RuleSymbol)
                 {
-                    rules.Add(current.Name);
+                    found.Add(current.Name);
                     continue;
                 }
 
@@ -140,7 +166,8 @@ namespace DiceRoll.Input.Parsing.Grammars
                         queue.Enqueue(member);
             }
 
-            return rules;
+            rules = found;
+            return true;
         }
 
         /// <summary>

@@ -1,47 +1,43 @@
 using System;
-using System.Linq;
-using System.Reflection;
 using System.Text;
 using DiceRoll.Input.Parsing.Grammars;
 
-namespace DiceRoll.Input.Parsing
+namespace DiceRoll.Input.Parsing.Expressions
 {
     /// <summary>Ввод разобран, но из грамматического дерева не удалось построить узел ядра.</summary>
-    public abstract class BuildError : ParseError
+    public abstract class BuildError
     {
+        public string Input { get; }
+
         /// <summary>Узел грамматического дерева, на котором построение остановилось.</summary>
         public SyntaxNode Syntax { get; }
 
-        public override int Position => Syntax.Position;
+        public int Position => Syntax.Position;
 
-        private protected BuildError(string input, SyntaxNode syntax) : base(input) =>
+        /// <summary>Описание с техническими именами.</summary>
+        public string Message => Format(ExpressionNames.Technical);
+
+        private protected BuildError(string input, SyntaxNode syntax)
+        {
+            Input = input;
             Syntax = syntax;
+        }
 
         /// <summary>Что пошло не так, одной строкой.</summary>
-        protected abstract string Description { get; }
+        protected abstract string Describe(ExpressionNames names);
 
-        public override string Message
+        public string Format(ExpressionNames names)
         {
-            get
-            {
-                StringBuilder builder = new();
+            StringBuilder builder = new();
 
-                builder.AppendLine($"{Description} At position {Position}:");
-                builder.Append(Pointer(Position, Syntax.Length));
+            builder.AppendLine($"{Describe(names)} At position {Position}:");
+            builder.Append(InputPointer.Draw(Input, Position, Syntax.Length));
 
-                return builder.ToString();
-            }
+            return builder.ToString();
         }
 
-        /// <summary>Читаемое имя типа узла: из <see cref="BaseTypeAttribute"/>, если он есть.</summary>
-        private protected static string NameOf(Type type)
-        {
-            string ReadableName(Type t) => t.GetCustomAttribute<BaseTypeAttribute>(inherit: true)?.ReadableName;
-
-            return ReadableName(type) ??
-                   type.GetInterfaces().Select(ReadableName).FirstOrDefault(x => x is not null) ??
-                   type.Name;
-        }
+        public override string ToString() =>
+            Message;
     }
 
     /// <summary>Для правила не зарегистрирован обработчик.</summary>
@@ -52,8 +48,8 @@ namespace DiceRoll.Input.Parsing
         internal MissingHandlerError(string input, RuleNode syntax) : base(input, syntax) =>
             Rule = syntax.Name;
 
-        protected override string Description =>
-            $"'{Rule}' is recognized, but there is no handler that turns it into a node.";
+        protected override string Describe(ExpressionNames names) =>
+            $"'{names.Of(Rule)}' is recognized, but there is no handler that turns it into a node.";
     }
 
     /// <summary>Аргумент обработчика оказался узлом не того типа, и приведения к нужному типу нет.</summary>
@@ -73,8 +69,8 @@ namespace DiceRoll.Input.Parsing
             Actual = actual;
         }
 
-        protected override string Description =>
-            $"'{Rule}' expects {NameOf(Expected)} here, but '{Syntax.Text}' is {NameOf(Actual)}.";
+        protected override string Describe(ExpressionNames names) =>
+            $"'{names.Of(Rule)}' expects {names.OfType(Expected)} here, but '{Syntax.Text}' is {names.OfType(Actual)}.";
     }
 
     /// <summary>Обработчик бросил исключение.</summary>
@@ -90,8 +86,8 @@ namespace DiceRoll.Input.Parsing
             Exception = exception;
         }
 
-        protected override string Description =>
-            $"'{Rule}' failed: {Exception.Message}";
+        protected override string Describe(ExpressionNames names) =>
+            $"'{names.Of(Rule)}' failed: {Exception.Message}";
     }
 
     /// <summary>Узел дерева не может быть аргументом обработчика этого вида.</summary>
@@ -102,7 +98,7 @@ namespace DiceRoll.Input.Parsing
         internal UnsupportedArgumentError(string input, SyntaxNode argument, string rule) : base(input, argument) =>
             Rule = rule;
 
-        protected override string Description =>
-            $"'{Rule}' can't take '{Syntax.Text}' ({Syntax.GetType().Name}) as an argument.";
+        protected override string Describe(ExpressionNames names) =>
+            $"'{names.Of(Rule)}' can't take '{Syntax.Text}' ({Syntax.GetType().Name}) as an argument.";
     }
 }
