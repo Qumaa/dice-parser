@@ -48,6 +48,9 @@ namespace DiceRoll
         public GenericProbabilityDistribution<TState> Fold<TState>(IReducer<TState> reducer) =>
             Source.Fold(reducer);
 
+        public bool TryGetIdenticalElements(out RollProbabilityDistribution element) =>
+            Source.TryGetIdenticalElements(out element);
+
         public void Visit<TVisitor>(TVisitor visitor) where TVisitor : INodeVisitor =>
             visitor.ForNumeric(this);
 

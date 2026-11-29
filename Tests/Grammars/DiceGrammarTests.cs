@@ -75,7 +75,7 @@ namespace Tests.Grammars
         [DataRow("! false", "(not false)")]
         [DataRow("!false", "(not false)")]
         [DataRow("not false", "(not false)")]
-        [DataRow("d20 >= 10 ? 5", "(when_true (greater_or_equal (die 1 20) 10) 5)")]
+        [DataRow("d20 >= 10 ? 5", "(when_true<int> (greater_or_equal (die 1 20) 10) 5)")]
         public void SimpleOperators(string input, string expected) =>
             Dice.Reads(input, "expr", expected);
 
@@ -141,7 +141,7 @@ namespace Tests.Grammars
         [DataRow("not true and false", "(and (not true) false)")]
         [DataRow("true or false and true", "(and (or true false) true)")]
         [DataRow("d20 + 2 >= 15 and d6 = 6 ? 2d6 + 3",
-            "(when_true (and (greater_or_equal (add (die 1 20) 2) 15) (equal<int> (die 1 6) 6)) (add (die 2 6) 3))")]
+            "(when_true<int> (and (greater_or_equal (add (die 1 20) 2) 15) (equal<int> (die 1 6) 6)) (add (die 2 6) 3))")]
         public void Precedence(string input, string expected) =>
             Dice.Reads(input, "expr", expected);
 
@@ -180,16 +180,34 @@ namespace Tests.Grammars
             Dice.Fails("(true ? 1 : 2) and false", "expr");
         }
 
+        /// <summary>«condition ? value» без else для условий и последовательностей: false и пустая последовательность.</summary>
+        [DataTestMethod]
+        [DataRow("true ? false", "(when_true<bool> true false)")]
+        [DataRow("(d20 > 10 ? 4d6) highest", "(highest (paren<seq> (when_true<seq> (greater (die 1 20) 10) (die 4 6))))")]
+        [DataRow("(true ? [1, 2]) sum", "(sum (paren<seq> (when_true<seq> true (sequence {1 2}))))")]
+        // the ternary, not a repetition in the branch without a fallback
+        [DataRow("true ? 1 : 2", "(when_true_false<int> true 1 2)")]
+        public void ConditionalWithoutFallbackKeepsTheBranchType(string input, string expected) =>
+            Dice.Reads(input, "expr", expected);
+
+        /// <summary>Условное значение не может быть условием другого: «(true ? false) ? 1» — только со скобками.</summary>
+        [TestMethod]
+        public void ConditionalsNestToTheRight()
+        {
+            Dice.Reads("true ? false ? 1", "expr", "(when_true<int> true (when_true<int> false 1))");
+            Dice.Reads("(true ? false) ? 1", "expr", "(when_true<int> (paren<bool> (when_true<bool> true false)) 1)");
+        }
+
         /// <summary>«condition ? value» — Conditional: читается и как число, и как условие.</summary>
         [TestMethod]
         public void ConditionalIsBothNumberAndBool()
         {
-            Dice.Reads("(false ? d4) + 3", "expr", "(add (paren<int> (when_true false (die 1 4))) 3)");
+            Dice.Reads("(false ? d4) + 3", "expr", "(add (paren<int> (when_true<int> false (die 1 4))) 3)");
             Dice.Reads("(d20 > 15 ? d8) and true", "expr",
-                "(and (paren<bool> (when_true (greater (die 1 20) 15) (die 1 8))) true)");
-            Dice.Reads("d20 > 15 ? d8", "int", "(when_true (greater (die 1 20) 15) (die 1 8))");
-            Dice.Reads("d20 > 15 ? d8", "bool", "(when_true (greater (die 1 20) 15) (die 1 8))");
-            Dice.Reads("d20 > 15 ? d8", "expr", "(when_true (greater (die 1 20) 15) (die 1 8))");
+                "(and (paren<bool> (when_true<int> (greater (die 1 20) 15) (die 1 8))) true)");
+            Dice.Reads("d20 > 15 ? d8", "int", "(when_true<int> (greater (die 1 20) 15) (die 1 8))");
+            Dice.Reads("d20 > 15 ? d8", "bool", "(when_true<int> (greater (die 1 20) 15) (die 1 8))");
+            Dice.Reads("d20 > 15 ? d8", "expr", "(when_true<int> (greater (die 1 20) 15) (die 1 8))");
         }
 
         [TestMethod]
@@ -201,8 +219,8 @@ namespace Tests.Grammars
             CollectionAssert.AreEquivalent(
                 new[]
                 {
-                    "(when_true true (when_true_false<int> false 1 2))",
-                    "(when_true_false<int> true (when_true false 1) 2)"
+                    "(when_true<int> true (when_true_false<int> false 1 2))",
+                    "(when_true_false<int> true (when_true<int> false 1) 2)"
                 },
                 result.Trees.Select(x => x.ToString()).ToArray());
         }
@@ -219,7 +237,6 @@ namespace Tests.Grammars
         [DataRow("1 and true")]
         [DataRow("[1] + 1")]
         [DataRow("!1")]
-        [DataRow("true ? false")]
         [DataRow("5 sum")]
         public void TypeMismatches(string input) =>
             Dice.Fails(input, "expr");

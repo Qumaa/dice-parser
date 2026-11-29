@@ -42,6 +42,18 @@ namespace DiceRoll
             public static INumericSequence Sequence(INumeric node, int repetitionCount) =>
                 new NumericSequence(node, repetitionCount);
 
+            /// <summary>
+            /// Числа от <paramref name="from"/> до <paramref name="to"/> включительно: «1..6» — 1, 2, 3, 4, 5, 6.
+            /// Если <paramref name="to"/> меньше, числа идут вниз: «6..1» — 6, 5, 4, 3, 2, 1.
+            /// </summary>
+            public static INumericSequence Range(int from, int to)
+            {
+                int step = to >= from ? 1 : -1;
+                int count = Math.Abs(to - from) + 1;
+
+                return Sequence(Enumerable.Range(0, count).Select(i => Constant(from + i * step)));
+            }
+
             // composites
 
             public static IComposite Composite(Aggregator aggregator, INumericSequence source) =>
@@ -104,8 +116,41 @@ namespace DiceRoll
             public static IComposite Lowest(INumeric numeric, int repetitionCount) =>
                 Lowest(Sequence(numeric, repetitionCount));
 
+            // conditionals
+
+            /// <summary>«condition ? value»: значение есть, только если условие выполнено.</summary>
             public static IOperation Conditional(INumeric value, IAssertion condition) =>
                 new Conditional(condition, value);
+
+            /// <summary>«condition ? value : fallback»: при провале условия — значение запасного узла.</summary>
+            public static INumeric Conditional(INumeric value, IAssertion condition, INumeric fallback) =>
+                WithFallback(Conditional(value, condition), fallback);
+
+            /// <summary>«condition ? whenTrue : whenFalse» для последовательностей: «(bool ? 4d6 : 2d6) highest».</summary>
+            public static INumericSequence ConditionalSequence(IAssertion condition, INumericSequence whenTrue,
+                INumericSequence whenFalse) =>
+                new ConditionalSequence(condition, whenTrue, whenFalse);
+
+            /// <summary>«condition ? whenTrue» для последовательностей: при провале условия последовательность пуста.</summary>
+            public static INumericSequence ConditionalSequence(IAssertion condition, INumericSequence whenTrue) =>
+                new ConditionalSequence(condition, whenTrue);
+
+            /// <summary>«condition ? whenTrue» для условий: при провале условия — false.</summary>
+            public static IAssertion ConditionalAssertion(IAssertion condition, IAssertion whenTrue) =>
+                new ConditionalAssertion(condition, whenTrue);
+
+            /// <summary>«condition ? whenTrue : whenFalse» для условий.</summary>
+            public static IAssertion ConditionalAssertion(IAssertion condition, IAssertion whenTrue,
+                IAssertion whenFalse) =>
+                new ConditionalAssertion(condition, whenTrue, whenFalse);
+
+            /// <summary>Значение операции, а если его нет — значение <paramref name="fallback"/>.</summary>
+            public static INumeric WithFallback(IOperation operation, INumeric fallback) =>
+                new WithFallback(operation, fallback);
+
+            /// <summary>Значение операции как число: 0, если значения нет.</summary>
+            public static INumeric OrZero(IOperation operation) =>
+                WithFallback(operation, Constant(0));
         }
     }
 }

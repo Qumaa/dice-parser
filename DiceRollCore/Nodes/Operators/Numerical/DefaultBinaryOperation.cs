@@ -2,13 +2,11 @@
 {
     public sealed class DefaultBinaryOperation : BinaryOperation
     {
-        public readonly OperationType OperationType;
         private readonly OperationDelegates _delegates;
 
         public DefaultBinaryOperation(INumeric left, INumeric right, OperationType operationType) : base(left, right)
         {
             _delegates = DefaultOperationDelegates.Get(operationType);
-            OperationType = operationType;
         }
 
         public override void NextEvaluation()

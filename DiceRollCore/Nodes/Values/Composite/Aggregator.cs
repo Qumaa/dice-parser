@@ -51,7 +51,8 @@ namespace DiceRoll
 
     /// <summary>
     /// Единственный элемент последовательности как число: так читается выбор одного значения
-    /// («2d20 highest» — это «2d20 highest 1»).
+    /// («2d20 highest» — это «2d20 highest 1»). Если элементов нет (условная ветвь без запасной), — 0, как у
+    /// условного числа без запасного узла.
     /// </summary>
     public sealed class OnlyElement : Aggregator<Outcome>
     {
@@ -67,8 +68,8 @@ namespace DiceRoll
 
         public override void Validate(INumericSequence source)
         {
-            if (source.Count != 1)
-                throw new ArgumentException($"The sequence must have exactly one element, but it has {source.Count}.",
+            if (source.Count > 1)
+                throw new ArgumentException($"The sequence must have at most one element, but it has {source.Count}.",
                     nameof(source));
         }
     }

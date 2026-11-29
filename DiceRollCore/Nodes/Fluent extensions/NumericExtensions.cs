@@ -40,6 +40,18 @@
 
         public static INumeric Negate(this INumeric node) =>
             Node.Operator.Negate(node);
+
+        public static DistributionBound Minimum(this INumeric node) =>
+            Node.Operator.Minimum(node);
+
+        public static DistributionBound Maximum(this INumeric node) =>
+            Node.Operator.Maximum(node);
+
+        public static DistributionBound MinimumOfElements(this INumericSequence sequence) =>
+            Node.Operator.MinimumOfElements(sequence);
+
+        public static DistributionBound MaximumOfElements(this INumericSequence sequence) =>
+            Node.Operator.MaximumOfElements(sequence);
         
         public static IOperation Equal(this INumeric node, INumeric other) =>
             Node.Operator.Equal(node, other);
@@ -61,5 +73,8 @@
 
         public static IOperation WhenTrue(this INumeric node, IAssertion condition) =>
             Node.Value.Conditional(node, condition);
+
+        public static INumeric WhenTrue(this INumeric node, IAssertion condition, INumeric fallback) =>
+            Node.Value.Conditional(node, condition, fallback);
     }
 }

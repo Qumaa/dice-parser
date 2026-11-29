@@ -27,6 +27,8 @@ namespace DiceRoll.Input.Parsing.Expressions
                 // a comparison is also a condition
                 .Cast<IOperation, IAssertion>(static x => x.AsAssertion)
                 .Name<Conditional>("conditional value")
+                // "condition ? value" as a number: the value, or 0 when the condition fails
+                .Cast<Conditional, INumeric>(static x => x.OrZero())
                 .Group("expr", "int", "bool", "seq")
                 .Name("expr", "expression")
 
@@ -61,22 +63,18 @@ namespace DiceRoll.Input.Parsing.Expressions
                     static (nodes, count) => Node.Value.KeepHighest(nodes, count.Evaluate()), "highest N")
                 .Infix<INumericSequence, INumeric, INumericSequence>("lowest_n", new[] { "l", "lowest" },
                     static (nodes, count) => Node.Value.KeepLowest(nodes, count.Evaluate()), "lowest N")
-
+                
+                .Postfix<INumericSequence, INumeric>("max", "max", static node => Node.Operator.MaximumOfElements(node), "max")
+                .Postfix<INumeric, INumeric>("max", "max", static node => Node.Operator.Maximum(node))
+                .Postfix<INumericSequence, INumeric>("min", "min", static node => Node.Operator.MinimumOfElements(node), "min")
+                .Postfix<INumeric, INumeric>("min", "min", static node => Node.Operator.Minimum(node))
+                
                 // sequence producers
                 .Infix<INumeric, INumeric, INumericSequence>("times", new[] { ":", "times" },
                     static (left, right) => Node.Value.Sequence(left, right.Evaluate()), "repetition")
-                .Infix<INumeric, INumeric, INumericSequence>("range", new[] { "..", "through" }, static (left, right) =>
-                {
-                    Outcome lo = left.Evaluate();
-                    Outcome ro = right.Evaluate();
-
-                    // todo: ported as is from TokensTable — the upper bound is excluded, so 1..6 gives 1-5;
-                    //  should the count be ro - lo + 1?
-                    IEnumerable<int> ints = Enumerable.Range(lo, ro - lo);
-                    IEnumerable<INumeric> nodes = ints.Select(x => x.AsConstant());
-
-                    return Node.Value.Sequence(nodes);
-                }, "range")
+                // both bounds included: "1..6" is 1-6, "6..1" counts down
+                .Infix<INumeric, INumeric, INumericSequence>("range", new[] { "..", "through" },
+                    static (left, right) => Node.Value.Range(left.Evaluate().Value, right.Evaluate().Value), "range")
 
                 // unary
                 .Prefix<IAssertion, IAssertion>("not", new[] { "!", "not" }, static node => node.Not(), "negation")
@@ -106,24 +104,30 @@ namespace DiceRoll.Input.Parsing.Expressions
                 .Infix<IAssertion, IAssertion, IAssertion>("or", new[] { "||", "|", "or" }, static (l, r) => l.Or(r), "or")
 
                 // conditional
-                // "condition ? value" is a Conditional: reads as a number (the value or 0) and as a bool (the condition)
-                // todo: the result is a Conditional (IOperation), which the grammar also allows as a number, but the core
-                //  has no IOperation -> INumeric conversion: "(false ? d4) + 3" fails with ArgumentTypeError;
-                //  once there is one, register it with .Cast<IOperation, INumeric>(...) and drop 'into'
-                .Infix<IAssertion, INumeric, IOperation>("when_true", "?", static (condition, value) => value.WhenTrue(condition),
-                    "condition", into: new[] { "int", "bool" })
+                // "condition ? value" without a fallback: a number is a Conditional, which reads as a number (the value
+                // or 0) and as a bool (the condition); a sequence is empty and a bool is false when the condition fails
+                .Overloaded("when_true")
+                .Signature("int", Handler.Binary<IAssertion, INumeric>(
+                    static (condition, value) => new Conditional(condition, value)))
+                .Signature("bool", Handler.Binary<IAssertion, IAssertion>(Node.Value.ConditionalAssertion))
+                .Signature("seq", Handler.Binary<IAssertion, INumericSequence>(Node.Value.ConditionalSequence))
+                .Returns(static t => t == "int" ? new[] { "int", "bool" } : new[] { t })
+                .PreferInOrder()
+                .CompleteAs(static t => Sequence(Reference("bool"), Literal("?"), Reference(t)))
+                .Name("when_true", "condition")
                 // both branches are of the same type, and so is the result
                 // todo: "a ? b ? 1 : 2" is ambiguous — the ':' may belong to either '?'; choosing "a ? (b ? 1 : 2)"
                 //  needs a relation that forbids when_true in the middle slot of when_true_false specifically
-                // todo when_true_false handler
                 .Overloaded("when_true_false")
-                .Each("int", "bool", "seq")
+                .Signature("int", Handler.Ternary<IAssertion, INumeric, INumeric>((condition, value, fallback) => Node.Value.Conditional(value, condition, fallback)))
+                .Signature("bool", Handler.Ternary<IAssertion, IAssertion, IAssertion>(Node.Value.ConditionalAssertion))
+                .Signature("seq", Handler.Ternary<IAssertion, INumericSequence, INumericSequence>(Node.Value.ConditionalSequence))
                 .PreferInOrder()
                 .CompleteAs(t => Sequence(Reference("bool"), Literal("?"), Reference(t), Literal(":"), Reference(t)))
                 .Name("when_true_false", "condition")
 
                 // levels
-                .Group("aggregates", "sum", "highest", "lowest", "highest_n", "lowest_n")
+                .Group("aggregates", "sum", "highest", "lowest", "highest_n", "lowest_n", "max", "min")
                 .Group("unary", "not", "negate")
                 .Group("multiplicative", "multiply", "divide_up", "divide_down")
                 .Group("additive", "add", "subtract")
@@ -143,9 +147,14 @@ namespace DiceRoll.Input.Parsing.Expressions
                 .LeftAssociative("comparison")
                 .LeftAssociative("equality")
                 .LeftAssociative("logical")
+                // a conditional can't be the condition of another one: "a ? b : c ? d : e" nests to the right, and
+                // "(a ? b) ? c" needs the brackets
+                .RightAssociative("conditional")
 
                 // same text, different readings
                 .Prefer("uscalar", "scalar")
+                // "c ? 1 : 2" is the ternary, not "c ? (1 : 2)" (a repetition in the branch without a fallback)
+                .Prefer("when_true_false", "when_true<seq>")
                 .Prefer("scalar", "negate");
     }
 }

@@ -20,6 +20,26 @@ namespace DiceRoll.Input.Parsing.Expressions
                 static (parent, declaration) => parent.DeclareOverload(declaration));
         }
 
+        /// <summary>Первая сигнатура перегрузки со своим обработчиком (см. <see cref="HandledOverload1"/>).</summary>
+        public static HandledOverload1 Signature(this OverloadBuilder<ExpressionLanguageBuilder> overload,
+            string type, Handler handler) =>
+            new(overload.Signature(type), type, handler);
+
+        /// <inheritdoc cref="Signature(OverloadBuilder{ExpressionLanguageBuilder}, string, Handler)"/>
+        public static HandledOverload2 Signature(this OverloadBuilder<ExpressionLanguageBuilder> overload,
+            string first, string second, Handler handler) =>
+            new(overload.Signature(first, second), first, second, handler);
+
+        /// <inheritdoc cref="Signature(OverloadBuilder{ExpressionLanguageBuilder}, string, Handler)"/>
+        public static HandledOverload3 Signature(this OverloadBuilder<ExpressionLanguageBuilder> overload,
+            string first, string second, string third, Handler handler) =>
+            new(overload.Signature(first, second, third), first, second, third, handler);
+
+        /// <inheritdoc cref="Signature(OverloadBuilder{ExpressionLanguageBuilder}, string, Handler)"/>
+        public static HandledOverload4 Signature(this OverloadBuilder<ExpressionLanguageBuilder> overload,
+            string first, string second, string third, string fourth, Handler handler) =>
+            new(overload.Signature(first, second, third, fourth), first, second, third, fourth, handler);
+
         /// <param name="handler">Обработчик варианта по его типу.</param>
         public static ExpressionLanguageBuilder CompleteAs(this Overload1<ExpressionLanguageBuilder> overload,
             Func<string, Pattern> pattern, Func<string, Handler> handler)

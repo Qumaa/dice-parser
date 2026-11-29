@@ -13,5 +13,11 @@ namespace DiceRoll
     {
         /// <summary>Распределение состояний <paramref name="reducer"/> после свёртки всех элементов.</summary>
         GenericProbabilityDistribution<TState> Fold<TState>(IReducer<TState> reducer);
+
+        /// <summary>
+        /// Все элементы независимы и распределены одинаково (как кости из «4d6»): тогда свёртку можно считать по
+        /// исходам, а не по элементам. false — если это не так или неизвестно.
+        /// </summary>
+        bool TryGetIdenticalElements(out RollProbabilityDistribution element);
     }
 }
