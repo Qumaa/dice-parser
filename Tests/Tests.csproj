@@ -19,7 +19,7 @@
 
     <ItemGroup>
       <ProjectReference Include="..\DiceRollCore\DiceRollCore.csproj" />
-      <ProjectReference Include="..\DiceRoll\DiceRoll.csproj" />
+      <ProjectReference Include="..\DiceRollParsing\DiceRollParsing.csproj" />
     </ItemGroup>
 
 </Project>

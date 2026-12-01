@@ -1,8 +1,8 @@
 namespace Tests.Grammars
 {
     using DiceRoll;
-    using DiceRoll.Input.Parsing.Expressions;
-    using static DiceRoll.Input.Parsing.Grammars.Pattern;
+    using DiceRoll.Parsing.Expressions;
+    using static DiceRoll.Parsing.Grammars.Pattern;
 
     /// <summary>Перегрузки языка выражений: обработчик у каждой сигнатуры.</summary>
     [TestClass]

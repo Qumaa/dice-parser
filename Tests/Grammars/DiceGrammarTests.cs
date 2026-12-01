@@ -1,7 +1,7 @@
 namespace Tests.Grammars
 {
-    using DiceRoll.Input.Parsing.Expressions;
-    using DiceRoll.Input.Parsing.Grammars;
+    using DiceRoll.Parsing.Expressions;
+    using DiceRoll.Parsing.Grammars;
 
     /// <summary>Случаи из TokensTable, прочитанные новой грамматикой (только разбор, без обработчиков).</summary>
     [TestClass]

@@ -1,6 +1,6 @@
 namespace Tests.Grammars
 {
-    using DiceRoll.Input.Parsing.Grammars;
+    using DiceRoll.Parsing.Grammars;
 
     internal static class GrammarAssert
     {

@@ -1,7 +1,7 @@
 namespace Tests.Grammars
 {
-    using DiceRoll.Input.Parsing.Grammars;
-    using static DiceRoll.Input.Parsing.Grammars.Pattern;
+    using DiceRoll.Parsing.Grammars;
+    using static DiceRoll.Parsing.Grammars.Pattern;
 
     [TestClass]
     public class GrammarEngineTests
