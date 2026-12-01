@@ -1,6 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.CommandLine;
-using System.CommandLine.Invocation;
+using System.IO;
 using System.Linq;
 using DiceRoll.Parsing.Expressions;
 
@@ -10,28 +10,29 @@ namespace DiceRoll
     {
         public RollCommand(RollCommandStrings strings, DiceExpressionArgument argument) : base("roll", strings.Description)
         {
-            AddAlias("r");
-            AddArgument(argument);
+            Aliases.Add("r");
+            Add(argument);
 
             TreeOption treeOption = new(strings);
-            AddOption(treeOption);
+            Add(treeOption);
 
             TimesOption timesOption = new(strings);
-            AddOption(timesOption);
-                
-            this.SetHandler(context => CommandHandler(context, argument, treeOption, timesOption, strings));
+            Add(timesOption);
+
+            SetAction(result => CommandHandler(result, argument, treeOption, timesOption, strings));
         }
 
-        private static void CommandHandler(InvocationContext context, DiceExpressionArgument argument,
+        private static void CommandHandler(ParseResult result, DiceExpressionArgument argument,
             TreeOption treeOption, TimesOption timesOption, RollCommandStrings strings)
         {
-            IEnumerable<string> tokens = context.ParseResult.GetValueForArgument(argument);
-            
-            if (!ExpressionParsingHelper.Try(tokens, context.Console, out ExpressionTree expressionTree))
+            TextWriter output = result.InvocationConfiguration.Output;
+            IEnumerable<string> tokens = result.GetValue(argument);
+
+            if (!ExpressionParsingHelper.Try(tokens, output, out ExpressionTree expressionTree))
                 return;
 
-            bool tree = context.ParseResult.GetValueForOption(treeOption);
-            int times = context.ParseResult.GetValueForOption(timesOption);
+            bool tree = result.GetValue(treeOption);
+            int times = result.GetValue(timesOption);
             INode node = expressionTree.Root.Node;
 
             if (tree)
@@ -41,7 +42,7 @@ namespace DiceRoll
                 for (int i = 0; i < times; i++)
                 {
                     node.NextEvaluation();
-                    plotter.Plot(context.Console, expressionTree);
+                    plotter.Plot(output, expressionTree);
                 }
 
                 return;
@@ -52,7 +53,7 @@ namespace DiceRoll
             for (int i = 0; i < times; i++)
             {
                 node.NextEvaluation();
-                context.Console.WriteLine(visitor.VisitForString(node));
+                output.WriteLine(visitor.VisitForString(node));
             }
         }
         

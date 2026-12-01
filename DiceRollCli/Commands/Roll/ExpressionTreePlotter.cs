@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using System.CommandLine;
+using System.IO;
 using System.Linq;
 using DiceRoll.Parsing.Expressions;
 
@@ -33,7 +33,7 @@ namespace DiceRoll
                 ["lowest_n"] = SequenceDecorator.Instance
             });
 
-        public void Plot(IConsole output, ExpressionTree tree)
+        public void Plot(TextWriter output, ExpressionTree tree)
         {
             output.WriteLine($"{_strings.InputHeader}: '{tree.Input}'");
             TreeWriter.Write(output, Decorate(tree.Root));

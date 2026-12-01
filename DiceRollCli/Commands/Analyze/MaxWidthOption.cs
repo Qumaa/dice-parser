@@ -4,15 +4,10 @@ namespace DiceRoll
 {
     internal sealed class MaxWidthOption : Option<int>
     {
-        public MaxWidthOption(AnalyzeCommandStrings strings, int defaultMaxWidth) : base(
-            "--max-width",
-            () => defaultMaxWidth,
-            strings.MaxWidthOptionDescription
-            )
+        public MaxWidthOption(AnalyzeCommandStrings strings, int defaultMaxWidth) : base("--max-width", "-w")
         {
-            AddAlias("-w");
-            Arity = ArgumentArity.ZeroOrOne;
-            AllowMultipleArgumentsPerToken = false;
+            Description = strings.MaxWidthOptionDescription;
+            DefaultValueFactory = _ => defaultMaxWidth;
         }
     }
 }

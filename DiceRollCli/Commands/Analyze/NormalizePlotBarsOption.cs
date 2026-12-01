@@ -4,15 +4,10 @@ namespace DiceRoll
 {
     internal sealed class NormalizePlotBarsOption : Option<bool>
     {
-        public NormalizePlotBarsOption(AnalyzeCommandStrings strings, bool defaultValue) : base(
-            "--normalize",
-            () => defaultValue,
-            strings.NormalizeOptionDescription
-            )
+        public NormalizePlotBarsOption(AnalyzeCommandStrings strings, bool defaultValue) : base("--normalize", "-n")
         {
-            AddAlias("-n");
-            Arity = ArgumentArity.ZeroOrOne;
-            AllowMultipleArgumentsPerToken = false;
+            Description = strings.NormalizeOptionDescription;
+            DefaultValueFactory = _ => defaultValue;
         }
     }
 }

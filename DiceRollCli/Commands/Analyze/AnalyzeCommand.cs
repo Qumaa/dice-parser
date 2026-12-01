@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.CommandLine;
-using System.CommandLine.Invocation;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using DiceRoll.Parsing.Expressions;
@@ -22,35 +22,36 @@ namespace DiceRoll
             )
         {
             _argument = argument;
-            AddAlias("a");
-            AddArgument(argument);
+            Aliases.Add("a");
+            Add(argument);
 
             _maxWidthOption = new MaxWidthOption(strings, 64);
-            AddOption(_maxWidthOption);
+            Add(_maxWidthOption);
 
             _normalizeOption = new NormalizePlotBarsOption(strings, false);
-            AddOption(_normalizeOption);
+            Add(_normalizeOption);
 
             _plotter = new Plotter(strings, barsBuilder);
 
-            this.SetHandler(CommandHandler);
+            SetAction(CommandHandler);
         }
 
-        private void CommandHandler(InvocationContext context)
+        private void CommandHandler(ParseResult result)
         {
-            IEnumerable<string> tokens = context.ParseResult.GetValueForArgument(_argument);
+            TextWriter output = result.InvocationConfiguration.Output;
+            IEnumerable<string> tokens = result.GetValue(_argument);
 
-            if (!ExpressionParsingHelper.Try(tokens, context.Console, out ExpressionTree tree))
+            if (!ExpressionParsingHelper.Try(tokens, output, out ExpressionTree tree))
                 return;
 
-            int maxWidth = context.ParseResult.GetValueForOption(_maxWidthOption);
-            bool normalize = context.ParseResult.GetValueForOption(_normalizeOption);
+            int maxWidth = result.GetValue(_maxWidthOption);
+            bool normalize = result.GetValue(_normalizeOption);
 
-            context.Console.WriteLine();
-            context.Console.WriteLine(tree.Input);
-            context.Console.WriteLine();
-            _plotter.PlotRoot(context.Console, tree, maxWidth, normalize);
-            context.Console.WriteLine();
+            output.WriteLine();
+            output.WriteLine(tree.Input);
+            output.WriteLine();
+            _plotter.PlotRoot(output, tree, maxWidth, normalize);
+            output.WriteLine();
         }
         
         private sealed class Plotter : INodeVisitor
@@ -60,7 +61,7 @@ namespace DiceRoll
             
             private readonly NodeValues _values = new();
 
-            private IConsole _console;
+            private TextWriter _console;
             private int _maxWidth;
             private ExpressionTree _tree;
             private bool _normalize;
@@ -140,7 +141,7 @@ namespace DiceRoll
                 PlotTrueFalse(ofTrue);
             }
 
-            public void PlotRoot(IConsole contextConsole, ExpressionTree tree, int maxWidth, bool normalize)
+            public void PlotRoot(TextWriter contextConsole, ExpressionTree tree, int maxWidth, bool normalize)
             {
                 _console = contextConsole;
                 _tree = tree;

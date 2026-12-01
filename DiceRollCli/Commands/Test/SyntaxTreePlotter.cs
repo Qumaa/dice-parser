@@ -1,4 +1,4 @@
-using System.CommandLine;
+using System.IO;
 using System.Linq;
 using DiceRoll.Parsing.Grammars;
 
@@ -7,10 +7,10 @@ namespace DiceRoll
     /// <summary>Выводит дерево разбора как есть: каждый узел и его дети, без интерпретации.</summary>
     internal sealed class SyntaxTreePlotter
     {
-        private readonly IConsole _output;
+        private readonly TextWriter _output;
         private readonly ParseDebugCommandStrings _strings;
 
-        public SyntaxTreePlotter(IConsole output, ParseDebugCommandStrings strings)
+        public SyntaxTreePlotter(TextWriter output, ParseDebugCommandStrings strings)
         {
             _output = output;
             _strings = strings;

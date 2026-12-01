@@ -1,6 +1,4 @@
-﻿using System;
-using System.CommandLine;
-using System.Text;
+﻿using System.CommandLine;
 
 namespace DiceRoll
 {
@@ -8,16 +6,14 @@ namespace DiceRoll
     {
         public DiceCommand(DiceCommandStrings strings) : base(strings.Description)
         {
-            Console.OutputEncoding = Encoding.Unicode;
-            
             DiceExpressionArgument argument = new(strings);
-                
-            AddCommand(new RollCommand(strings.Roll, argument));
-            AddCommand(new AnalyzeCommand(strings.Analyze, argument, new DiscreteBarsBuilder()));
-            AddCommand(new ParseDebugCommand(strings.ParseDebug, argument));
-            AddCommand(new AliasCommand(strings.Alias));
-            
-            this.SetHandler(ctx => ctx.Console.WriteLine(DiceCommandStrings.WIP));
+
+            Add(new RollCommand(strings.Roll, argument));
+            Add(new AnalyzeCommand(strings.Analyze, argument, new DiscreteBarsBuilder()));
+            Add(new ParseDebugCommand(strings.ParseDebug, argument));
+            Add(new AliasCommand(strings.Alias));
+
+            SetAction(result => result.InvocationConfiguration.Output.WriteLine(DiceCommandStrings.WIP));
         }
     }
 }

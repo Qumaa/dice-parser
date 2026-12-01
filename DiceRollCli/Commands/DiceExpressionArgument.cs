@@ -5,9 +5,7 @@ namespace DiceRoll
 {
     internal sealed class DiceExpressionArgument : Argument<IEnumerable<string>>
     {
-        public DiceExpressionArgument(DiceCommandStrings strings) : base(
-            strings.DiceExpressionName,
-            strings.DiceExpressionDescription
-            ) { }
+        public DiceExpressionArgument(DiceCommandStrings strings) : base(strings.DiceExpressionName) =>
+            Description = strings.DiceExpressionDescription;
     }
 }

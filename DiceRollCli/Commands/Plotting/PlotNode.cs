@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using System.CommandLine;
+using System.IO;
 
 namespace DiceRoll
 {
@@ -32,10 +32,10 @@ namespace DiceRoll
         private const string ChildIndent = "│ ";
         private const string LastChildIndent = "  ";
 
-        public static void Write(IConsole output, PlotNode root) =>
+        public static void Write(TextWriter output, PlotNode root) =>
             Write(output, root, indent: null, isLast: true);
 
-        private static void Write(IConsole output, PlotNode node, string indent, bool isLast)
+        private static void Write(TextWriter output, PlotNode node, string indent, bool isLast)
         {
             if (indent is not null)
                 output.Write(indent + (isLast ? LastChildTip : ChildTip));
