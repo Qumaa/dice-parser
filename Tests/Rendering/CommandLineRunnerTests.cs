@@ -16,7 +16,7 @@ namespace Tests.Rendering
         private static List<Block> Run(string line)
         {
             CollectedOutput output = new();
-            new CommandLineRunner(new DiceCommandStrings(), output).Run(line);
+            new CommandLineRunner(new DiceCommand(new DiceCommandStrings(), output), output).Run(line);
             return output.Blocks;
         }
 

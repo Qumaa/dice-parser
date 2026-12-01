@@ -70,6 +70,40 @@ namespace DiceRoll.Rendering
         public Line Prepend(IEnumerable<Span> prefix) =>
             new(prefix.Concat(Spans).ToArray());
 
+        /// <summary>Не шире <paramref name="width"/>: лишнее справа отрезается.</summary>
+        public Line Clip(int width)
+        {
+            if (Width <= width)
+                return this;
+
+            List<Span> spans = new();
+            int remaining = width;
+
+            foreach (Span span in Spans)
+            {
+                if (remaining <= 0)
+                    break;
+
+                spans.Add(span.Width <= remaining ? span : new Span(span.Text.Substring(0, remaining), span.Style));
+                remaining -= span.Width;
+            }
+
+            return new Line(spans);
+        }
+
+        /// <summary>Тот же текст в тех же стилях: такую строку не нужно перерисовывать.</summary>
+        public bool SameAs(Line other)
+        {
+            if (Spans.Count != other.Spans.Count)
+                return false;
+
+            for (int i = 0; i < Spans.Count; i++)
+                if (Spans[i].Text != other.Spans[i].Text || Spans[i].Style != other.Spans[i].Style)
+                    return false;
+
+            return true;
+        }
+
         public override string ToString() =>
             string.Concat(Spans.Select(x => x.Text));
     }

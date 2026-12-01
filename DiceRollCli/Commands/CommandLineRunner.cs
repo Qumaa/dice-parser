@@ -11,12 +11,14 @@ namespace DiceRoll
     /// </summary>
     internal sealed class CommandLineRunner
     {
-        private readonly DiceCommand _root;
+        private readonly RootCommand _root;
         private readonly BlockOutput _output;
 
-        public CommandLineRunner(DiceCommandStrings strings, BlockOutput output)
+        /// <param name="root">Дерево команд, которые пишут в <paramref name="output"/>.</param>
+        /// <param name="output">Куда идут вывод команд и перехваченный текст System.CommandLine.</param>
+        public CommandLineRunner(RootCommand root, BlockOutput output)
         {
-            _root = new DiceCommand(strings, output);
+            _root = root;
             _output = output;
         }
 

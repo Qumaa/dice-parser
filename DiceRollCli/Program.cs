@@ -1,6 +1,7 @@
 ﻿using System;
 using System.CommandLine;
 using System.Text;
+using DiceRoll.Interactive;
 using DiceRoll.Rendering;
 
 namespace DiceRoll
@@ -11,11 +12,11 @@ namespace DiceRoll
         {
             Console.OutputEncoding = Encoding.UTF8;
 
-            BlockPrinter printer = BlockPrinter.ForConsole();
-            DiceCommand root = new(new DiceCommandStrings(), printer);
+            DiceCommandStrings strings = new();
+            DiceCommand root = new(strings, BlockPrinter.ForConsole());
 
-            // todo: start the interactive mode here
-            root.SetAction(_ => printer.Write(TextBlock.Plain(DiceCommandStrings.WIP)));
+            // "dice" alone: the interactive mode
+            root.SetAction(_ => InteractiveMode.Run(strings));
 
             return root.Parse(args).Invoke(new InvocationConfiguration());
         }
