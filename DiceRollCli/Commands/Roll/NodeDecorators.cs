@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Text;
 using DiceRoll.Parsing.Expressions;
+using DiceRoll.Rendering;
 
 namespace DiceRoll
 {

@@ -1,23 +1,19 @@
-using System.IO;
 using System.Linq;
 using DiceRoll.Parsing.Grammars;
+using DiceRoll.Rendering;
 
 namespace DiceRoll
 {
     /// <summary>Выводит дерево разбора как есть: каждый узел и его дети, без интерпретации.</summary>
     internal sealed class SyntaxTreePlotter
     {
-        private readonly TextWriter _output;
         private readonly ParseDebugCommandStrings _strings;
 
-        public SyntaxTreePlotter(TextWriter output, ParseDebugCommandStrings strings)
-        {
-            _output = output;
+        public SyntaxTreePlotter(ParseDebugCommandStrings strings) =>
             _strings = strings;
-        }
 
-        public void Plot(SyntaxNode root) =>
-            TreeWriter.Write(_output, ToPlotNode(root));
+        public Block Plot(SyntaxNode root) =>
+            new TreeBlock(ToPlotNode(root));
 
         private PlotNode ToPlotNode(SyntaxNode node) =>
             new(Describe(node), node.Children.Select(ToPlotNode).ToArray());
