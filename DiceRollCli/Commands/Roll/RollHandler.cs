@@ -105,8 +105,16 @@ namespace DiceRoll
                 outcome.ToString() :
                 _failedToPass;
 
-        public void ForSequence<T>(ISequence<T> sequence) where T : INode =>
-            _visitResult = $"[{string.Join(", ", sequence.Select(x => VisitForString(x)))}]";
+        // in a sequence of sequences an element is a list, even one that also reads as a number (a composite)
+        public void ForSequence<T>(ISequence<T> sequence) where T : INode
+        {
+            IEnumerable<string> elements = sequence.Select(x =>
+                sequence is ISequence<ISequence> && x is ISequence<INode> inner
+                    ? VisitSequenceForString(inner)
+                    : VisitForString(x));
+
+            _visitResult = $"[{string.Join(", ", elements)}]";
+        }
 
         public void ForAssertion(IAssertion assertion) =>
             _visitResult = BooleanLiterals.Of(assertion.CachedEvaluation);
@@ -114,6 +122,12 @@ namespace DiceRoll
         public string VisitForString(INode node)
         {
             node.Visit(this);
+            return _visitResult;
+        }
+
+        private string VisitSequenceForString<T>(ISequence<T> sequence) where T : INode
+        {
+            ForSequence(sequence);
             return _visitResult;
         }
     }

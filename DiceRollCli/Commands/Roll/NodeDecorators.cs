@@ -38,7 +38,7 @@ namespace DiceRoll
                 return OperatorDecorator.Instance.Decorate(node, plotter);
 
             SequenceElement[] elements = SequenceElements.Of(node, sequence);
-            string line = $"{node.Text} {plotter.Values.ListOf(elements.Select(x => x.Node))}";
+            string line = $"{node.Text} {plotter.Values.ListOf(sequence)}";
 
             return new PlotNode(line, elements.Select(plotter.Decorate).ToArray());
         }

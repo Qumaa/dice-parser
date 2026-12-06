@@ -89,6 +89,32 @@ namespace Tests.Rendering
                 "  ├─* 1",
                 "  └─* 2");
 
+        /// <summary>Элемент, приведённый к типу списка (сравнение как условие), разбирается в своей ветке.</summary>
+        [TestMethod]
+        public void ConvertedListElementsKeepTheirSubtree() =>
+            AssertTree("[1 > 0, false, 1 > 0 ? 3]",
+                "* [1 > 0, false, 1 > 0 ? 3] [true, false, true]",
+                "├─* true (1 > 0)",
+                "│ ├─* 1",
+                "│ └─* 0",
+                "├─* false",
+                "└─* true (true ? 3)",
+                "  ├─* true (1 > 0)",
+                "  │ ├─* 1",
+                "  │ └─* 0",
+                "  └─* 3");
+
+        [TestMethod]
+        public void NestedSequencesUnfoldToTheLeaves() =>
+            AssertTree("[[1, 2], 2d1]",
+                "* [[1, 2], 2d1] [[1, 2], [1, 1]]",
+                "├─* [1, 2] [1, 2]",
+                "│ ├─* 1",
+                "│ └─* 2",
+                "└─* 2 (2d1 = [1, 1])",
+                "  ├─* d1 = 1",
+                "  └─* d1 = 1");
+
         /// <summary>Копии повтора строятся заново, а не перебрасываются: у каждой свой бросок.</summary>
         [TestMethod]
         public void RepetitionCopiesAreRolledIndependently()

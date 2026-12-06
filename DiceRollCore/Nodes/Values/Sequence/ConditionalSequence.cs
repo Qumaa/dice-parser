@@ -5,28 +5,26 @@ using System.Collections.Generic;
 namespace DiceRoll
 {
     /// <summary>
-    /// «condition ? whenTrue : whenFalse» для последовательностей: «(bool ? 4d6 : 2d6) highest». Без запасной ветви
-    /// при провале условия последовательность пуста.
+    /// «condition ? whenTrue : whenFalse» для последовательностей. Без запасной ветви при провале условия
+    /// последовательность пуста.
     /// <para>
     /// Элементы — элементы выбранной в последнем броске ветви, поэтому длина может меняться от броска к броску.
-    /// Свёртка — смесь свёрток ветвей с весами P(condition) и P(¬condition).
     /// </para>
     /// </summary>
-    public sealed class ConditionalSequence : INumericSequence
+    /// <typeparam name="T">Тип элементов.</typeparam>
+    /// <typeparam name="TBranch">Тип ветвей: последовательность элементов или её уточнение (числовая).</typeparam>
+    public abstract class ConditionalSequence<T, TBranch> : ISequence<T>
+        where T : INode where TBranch : ISequence<T>
     {
         public IAssertion Condition { get; }
 
-        public INumericSequence WhenTrue { get; }
+        public TBranch WhenTrue { get; }
 
-        public INumericSequence WhenFalse { get; }
+        public TBranch WhenFalse { get; }
 
-        private INumericSequence _current;
+        private TBranch _current;
 
-        /// <summary>«condition ? whenTrue» без запасной ветви: при провале условия последовательность пуста.</summary>
-        public ConditionalSequence(IAssertion condition, INumericSequence whenTrue) :
-            this(condition, whenTrue, new NumericSequence(Array.Empty<INumeric>())) { }
-
-        public ConditionalSequence(IAssertion condition, INumericSequence whenTrue, INumericSequence whenFalse)
+        private protected ConditionalSequence(IAssertion condition, TBranch whenTrue, TBranch whenFalse)
         {
             ArgumentNullException.ThrowIfNull(condition);
             ArgumentNullException.ThrowIfNull(whenTrue);
@@ -41,7 +39,7 @@ namespace DiceRoll
         /// <summary>Сколько элементов в ветви, выбранной в последнем броске.</summary>
         public int Count => _current.Count;
 
-        public INumeric this[int index] => _current[index];
+        public T this[int index] => _current[index];
 
         /// <summary>Бросаются обе ветви, чтобы у каждой было текущее значение; элементы — из выбранной.</summary>
         public void NextEvaluation()
@@ -52,6 +50,56 @@ namespace DiceRoll
 
             _current = Choose();
         }
+
+        public void Visit<TVisitor>(TVisitor visitor) where TVisitor : INodeVisitor =>
+            visitor.ForSequence(this);
+
+        public object Clone() =>
+            Clone(Condition.CloneTyped(), WhenTrue.CloneTyped(), WhenFalse.CloneTyped());
+
+        /// <summary>Такая же последовательность над другими узлами (для клонирования).</summary>
+        protected abstract ConditionalSequence<T, TBranch> Clone(IAssertion condition, TBranch whenTrue,
+            TBranch whenFalse);
+
+        public IEnumerator<T> GetEnumerator() =>
+            _current.GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() =>
+            GetEnumerator();
+
+        private TBranch Choose() =>
+            Condition.CachedEvaluation ? WhenTrue : WhenFalse;
+    }
+
+    /// <summary>
+    /// «condition ? whenTrue : whenFalse» для последовательностей любых элементов: «c ? [true] : [false]».
+    /// </summary>
+    public sealed class ConditionalSequence<T> : ConditionalSequence<T, ISequence<T>> where T : INode
+    {
+        /// <summary>«condition ? whenTrue» без запасной ветви: при провале условия последовательность пуста.</summary>
+        public ConditionalSequence(IAssertion condition, ISequence<T> whenTrue) :
+            this(condition, whenTrue, new Sequence<T>(Array.Empty<T>())) { }
+
+        public ConditionalSequence(IAssertion condition, ISequence<T> whenTrue, ISequence<T> whenFalse) :
+            base(condition, whenTrue, whenFalse) { }
+
+        protected override ConditionalSequence<T, ISequence<T>> Clone(IAssertion condition, ISequence<T> whenTrue,
+            ISequence<T> whenFalse) =>
+            new ConditionalSequence<T>(condition, whenTrue, whenFalse);
+    }
+
+    /// <summary>
+    /// «condition ? whenTrue : whenFalse» для чисел: «(bool ? 4d6 : 2d6) highest». Свёртка — смесь свёрток ветвей
+    /// с весами P(condition) и P(¬condition).
+    /// </summary>
+    public sealed class ConditionalSequence : ConditionalSequence<INumeric, INumericSequence>, INumericSequence
+    {
+        /// <summary>«condition ? whenTrue» без запасной ветви: при провале условия последовательность пуста.</summary>
+        public ConditionalSequence(IAssertion condition, INumericSequence whenTrue) :
+            this(condition, whenTrue, new NumericSequence(Array.Empty<INumeric>())) { }
+
+        public ConditionalSequence(IAssertion condition, INumericSequence whenTrue, INumericSequence whenFalse) :
+            base(condition, whenTrue, whenFalse) { }
 
         public GenericProbabilityDistribution<TState> Fold<TState>(IReducer<TState> reducer)
         {
@@ -76,20 +124,9 @@ namespace DiceRoll
             return false;
         }
 
-        public void Visit<TVisitor>(TVisitor visitor) where TVisitor : INodeVisitor =>
-            visitor.ForSequence(this);
-
-        public object Clone() =>
-            new ConditionalSequence(Condition.CloneTyped(), WhenTrue.CloneTyped(), WhenFalse.CloneTyped());
-
-        public IEnumerator<INumeric> GetEnumerator() =>
-            _current.GetEnumerator();
-
-        IEnumerator IEnumerable.GetEnumerator() =>
-            GetEnumerator();
-
-        private INumericSequence Choose() =>
-            Condition.CachedEvaluation ? WhenTrue : WhenFalse;
+        protected override ConditionalSequence<INumeric, INumericSequence> Clone(IAssertion condition,
+            INumericSequence whenTrue, INumericSequence whenFalse) =>
+            new ConditionalSequence(condition, whenTrue, whenFalse);
 
         private static void Add<TState>(Dictionary<TState, Probability> states,
             GenericProbabilityDistribution<TState> branch, Probability weight)

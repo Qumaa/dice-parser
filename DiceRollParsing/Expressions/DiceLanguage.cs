@@ -28,14 +28,19 @@ namespace DiceRoll.Parsing.Expressions
                 // types; the order matters where one text reads as several types: the earlier is preferred
                 .Type<INumeric>("int", "number")
                 .Type<IAssertion>("bool", "condition")
-                .Type<INumericSequence>("seq", "sequence")
+                // sequences of one element type, two levels deep; a level is one more type, list literal and
+                //  conditional signature
+                .Type<INumericSequence>("seq<int>", "sequence of numbers")
+                .Type<ISequence<IAssertion>>("seq<bool>", "sequence of conditions")
+                .Type<ISequence<INumericSequence>>("seq<seq<int>>", "sequence of sequences of numbers")
+                .Type<ISequence<ISequence<IAssertion>>>("seq<seq<bool>>", "sequence of sequences of conditions")
                 .Name<IOperation>("comparison")
                 // a comparison is also a condition
                 .Cast<IOperation, IAssertion>(static x => x.AsAssertion)
                 .Name<Conditional>("conditional value")
                 // "condition ? value" as a number: the value, or 0 when the condition fails
                 .Cast<Conditional, INumeric>(static x => x.OrZero())
-                .Group("expr", "int", "bool", "seq")
+                .Group("expr", "int", "bool", "seq<int>", "seq<bool>", "seq<seq<int>>", "seq<seq<bool>>")
                 .Name("expr", "expression")
 
                 // operands
@@ -54,9 +59,16 @@ namespace DiceRoll.Parsing.Expressions
                 .Operand("dice", Sequence(Regex("[1-9][0-9]+|[2-9]", "number of dice"), ForceGlue(), Literal("d"),
                         ForceGlue(), Reference("uscalar")),
                     static x => Node.Value.Dice(FacesOf(x), CountOf(x)), "dice")
-                .ListOperator<INumeric, INumericSequence>("sequence",
-                    Sequence(Literal("["), SeparatedBy(Reference("int"), Literal(",")), Literal("]")),
+                // all elements are of one type, the first that fits them all: "[4d6, 2d6]" is a sequence of numbers
+                //  (sums), "[4d6, [1, 2]]" — of sequences; "[]" has no type
+                .ListOperator<INumeric, INumericSequence>("sequence", ListOf("int"),
                     static items => Node.Value.Sequence(items), "sequence")
+                .ListOperator<IAssertion, ISequence<IAssertion>>("sequence", ListOf("bool"),
+                    static items => Node.Value.Sequence(items))
+                .ListOperator<INumericSequence, ISequence<INumericSequence>>("sequence", ListOf("seq<int>"),
+                    static items => Node.Value.Sequence(items))
+                .ListOperator<ISequence<IAssertion>, ISequence<ISequence<IAssertion>>>("sequence", ListOf("seq<bool>"),
+                    static items => Node.Value.Sequence(items))
                 .Brackets("paren", "(", ")", "parentheses")
 
                 // aggregates: over a sequence the word may touch it, "2d20highest", "4d6h 3"; only on the left, and
@@ -134,7 +146,12 @@ namespace DiceRoll.Parsing.Expressions
                 .Signature("int", Handler.Binary<IAssertion, INumeric>(
                     static (condition, value) => new Conditional(condition, value)))
                 .Signature("bool", Handler.Binary<IAssertion, IAssertion>(Node.Value.ConditionalAssertion))
-                .Signature("seq", Handler.Binary<IAssertion, INumericSequence>(Node.Value.ConditionalSequence))
+                .Signature("seq<int>", Handler.Binary<IAssertion, INumericSequence>(Node.Value.ConditionalSequence))
+                .Signature("seq<bool>", Handler.Binary<IAssertion, ISequence<IAssertion>>(Node.Value.ConditionalSequence))
+                .Signature("seq<seq<int>>",
+                    Handler.Binary<IAssertion, ISequence<INumericSequence>>(Node.Value.ConditionalSequence))
+                .Signature("seq<seq<bool>>",
+                    Handler.Binary<IAssertion, ISequence<ISequence<IAssertion>>>(Node.Value.ConditionalSequence))
                 .Returns(static t => t == "int" ? new[] { "int", "bool" } : new[] { t })
                 .PreferInOrder()
                 // a ':' after the value belongs to this '?': "c ? 1:2" is "c ? 1 : 2", not "c ? (1:2)"
@@ -146,7 +163,14 @@ namespace DiceRoll.Parsing.Expressions
                 .Overloaded("when_true_false")
                 .Signature("int", Handler.Ternary<IAssertion, INumeric, INumeric>((condition, value, fallback) => Node.Value.Conditional(value, condition, fallback)))
                 .Signature("bool", Handler.Ternary<IAssertion, IAssertion, IAssertion>(Node.Value.ConditionalAssertion))
-                .Signature("seq", Handler.Ternary<IAssertion, INumericSequence, INumericSequence>(Node.Value.ConditionalSequence))
+                .Signature("seq<int>",
+                    Handler.Ternary<IAssertion, INumericSequence, INumericSequence>(Node.Value.ConditionalSequence))
+                .Signature("seq<bool>",
+                    Handler.Ternary<IAssertion, ISequence<IAssertion>, ISequence<IAssertion>>(Node.Value.ConditionalSequence))
+                .Signature("seq<seq<int>>", Handler.Ternary<IAssertion, ISequence<INumericSequence>,
+                    ISequence<INumericSequence>>(Node.Value.ConditionalSequence))
+                .Signature("seq<seq<bool>>", Handler.Ternary<IAssertion, ISequence<ISequence<IAssertion>>,
+                    ISequence<ISequence<IAssertion>>>(Node.Value.ConditionalSequence))
                 .PreferInOrder()
                 .CompleteAs(static t => Sequence(Reference("bool"), Literal("?"),
                     Reference(t).Except("when_true", "times<colon>"), Literal(":"), Reference(t)))
@@ -181,13 +205,17 @@ namespace DiceRoll.Parsing.Expressions
                 .Prefer("uscalar", "scalar")
                 .Prefer("scalar", "negate");
 
+        /// <summary>Литерал списка с элементами из <paramref name="elements"/>: «[1, d4, 3]».</summary>
+        private static Pattern ListOf(string elements) =>
+            Sequence(Literal("["), SeparatedBy(Reference(elements), Literal(",")), Literal("]"));
+
         /// <summary>Агрегат над последовательностью слева: слово может стоять вплотную к ней, «2d20highest».</summary>
         private static Pattern PostfixOnSequence(params string[] symbols) =>
-            Sequence(Reference("seq"), AllowGlue(), Literal(symbols));
+            Sequence(Reference("seq<int>"), AllowGlue(), Literal(symbols));
 
         /// <summary>Агрегат с аргументом справа: вплотную можно только слева, «4d6highest 3».</summary>
         private static Pattern InfixOnSequence(params string[] symbols) =>
-            Sequence(Reference("seq"), AllowGlue(), Literal(symbols), Reference("int"));
+            Sequence(Reference("seq<int>"), AllowGlue(), Literal(symbols), Reference("int"));
 
         private static INumericSequence Range(INumeric from, INumeric to) =>
             Node.Value.Range(from.Evaluate().Value, to.Evaluate().Value);

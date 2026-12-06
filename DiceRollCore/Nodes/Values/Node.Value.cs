@@ -149,6 +149,16 @@ namespace DiceRoll
             public static INumericSequence ConditionalSequence(IAssertion condition, INumericSequence whenTrue) =>
                 new ConditionalSequence(condition, whenTrue);
 
+            /// <summary>«condition ? whenTrue : whenFalse» для последовательностей любых элементов.</summary>
+            public static ISequence<T> ConditionalSequence<T>(IAssertion condition, ISequence<T> whenTrue,
+                ISequence<T> whenFalse) where T : INode =>
+                new ConditionalSequence<T>(condition, whenTrue, whenFalse);
+
+            /// <summary>«condition ? whenTrue» для последовательностей любых элементов: при провале — пустая.</summary>
+            public static ISequence<T> ConditionalSequence<T>(IAssertion condition, ISequence<T> whenTrue)
+                where T : INode =>
+                new ConditionalSequence<T>(condition, whenTrue);
+
             /// <summary>«condition ? whenTrue» для условий: при провале условия — false.</summary>
             public static IAssertion ConditionalAssertion(IAssertion condition, IAssertion whenTrue) =>
                 new ConditionalAssertion(condition, whenTrue);

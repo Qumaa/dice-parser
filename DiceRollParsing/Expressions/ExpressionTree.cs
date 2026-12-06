@@ -43,6 +43,13 @@ namespace DiceRoll.Parsing.Expressions
             Arguments = arguments;
         }
 
+        /// <summary>
+        /// Тот же фрагмент ввода, но как <paramref name="node"/> — узел, к которому его привели для обработчика
+        /// (сравнение как условие). Если приведения не было, — сам узел.
+        /// </summary>
+        internal ExpressionNode As(INode node) =>
+            ReferenceEquals(node, Node) ? this : new ExpressionNode(node, Syntax, Arguments);
+
         public override string ToString() =>
             $"{Rule} '{Text}'";
     }

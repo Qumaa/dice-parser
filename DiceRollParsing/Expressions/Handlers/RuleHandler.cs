@@ -189,8 +189,11 @@ namespace DiceRoll.Parsing.Expressions
             if (argument is not ListNode list)
                 throw builder.Fail(new UnsupportedArgumentError(builder.Input, argument, node.Name));
 
-            ExpressionNode[] items = list.Children.Select(x => builder.Build(x, node.Name)).ToArray();
-            T[] values = items.Select(x => builder.Convert<T>(x, node)).ToArray();
+            ExpressionNode[] built = list.Children.Select(x => builder.Build(x, node.Name)).ToArray();
+            T[] values = built.Select(x => builder.Convert<T>(x, node)).ToArray();
+
+            // an element is the converted item ("d20 > 10" as a condition), so each item is recorded as it is held
+            ExpressionNode[] items = built.Select((x, i) => x.As(values[i])).ToArray();
 
             return new ExpressionNode(builder.Invoke(node, () => _handler(values)), node, items);
         }

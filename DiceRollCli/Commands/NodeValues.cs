@@ -16,9 +16,15 @@ namespace DiceRoll
             return _output;
         }
 
-        /// <summary>Значения элементов в квадратных скобках.</summary>
-        public string ListOf(IEnumerable<INode> elements) =>
-            $"[{string.Join(", ", elements.Select(Of))}]";
+        /// <summary>
+        /// Значения элементов в квадратных скобках. В последовательности последовательностей элемент — список, даже
+        /// если сам по себе он читается и числом: «[[1, 2], [1, 1]]» для «[[1, 2], 2d1]».
+        /// </summary>
+        public string ListOf<T>(ISequence<T> sequence) where T : INode =>
+            $"[{string.Join(", ", sequence.Select(x => ElementOf(sequence, x)))}]";
+
+        private string ElementOf<T>(ISequence<T> sequence, T element) where T : INode =>
+            sequence is ISequence<ISequence> && element is ISequence<INode> inner ? ListOf(inner) : Of(element);
 
         void INodeVisitor.ForNumeric(INumeric numeric) =>
             _output = numeric.CachedEvaluation.ToString();
@@ -33,7 +39,7 @@ namespace DiceRoll
                 : Of(operation.AsAssertion);
 
         void INodeVisitor.ForSequence<T>(ISequence<T> sequence) =>
-            _output = ListOf(sequence.Cast<INode>());
+            _output = ListOf(sequence);
     }
 
     /// <summary>Элемент последовательности и то, как его назвать и нарисовать в выводе.</summary>

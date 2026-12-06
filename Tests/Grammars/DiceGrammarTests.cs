@@ -17,8 +17,8 @@ namespace Tests.Grammars
         [DataRow("D8", "(die 8)")]
         [DataRow("2d6", "(dice 2 6)")]
         [DataRow("-4", "(scalar 4)")]
-        [DataRow("[1, 2d4, 3]", "(sequence {1 (dice 2 4) 3})")]
-        [DataRow("[ d4 + 1 ]", "(sequence {(add (die 4) 1)})")]
+        [DataRow("[1, 2d4, 3]", "(sequence<int> {1 (dice 2 4) 3})")]
+        [DataRow("[ d4 + 1 ]", "(sequence<int> {(add (die 4) 1)})")]
         public void Operands(string input, string expected) =>
             Dice.Reads(input, "expr", expected);
 
@@ -84,7 +84,7 @@ namespace Tests.Grammars
         [DataRow("d6 times 3", "(times<word> (die 6) 3)")]
         [DataRow("1..6", "(range<dots> 1 6)")]
         [DataRow("1 through 6", "(range<word> 1 6)")]
-        [DataRow("[1, 2, 3] s", "(sum (sequence {1 2 3}))")]
+        [DataRow("[1, 2, 3] s", "(sum (sequence<int> {1 2 3}))")]
         [DataRow("2d20 sum", "(sum (dice 2 20))")]
         [DataRow("2d20 summation", "(sum (dice 2 20))")]
         [DataRow("2d20 total", "(sum (dice 2 20))")]
@@ -92,7 +92,7 @@ namespace Tests.Grammars
         [DataRow("2d20 highest", "(highest (dice 2 20))")]
         [DataRow("2d20 l", "(lowest (dice 2 20))")]
         [DataRow("2d20 lowest", "(lowest (dice 2 20))")]
-        [DataRow("(d6:3) total", "(sum (paren<seq> (times<colon> (die 6) 3)))")]
+        [DataRow("(d6:3) total", "(sum (paren<seq<int>> (times<colon> (die 6) 3)))")]
         // sequence producers bind tighter than aggregates
         [DataRow("d6:3 sum", "(sum (times<colon> (die 6) 3))")]
         [DataRow("d6:2d6 sum", "(sum (times<colon> (die 6) (dice 2 6)))")]
@@ -119,8 +119,8 @@ namespace Tests.Grammars
         {
             // both forms of highest keep values, a sequence of them and their sum: a number and a sequence at once
             Dice.Reads("4d6 highest", "int", "(highest (dice 4 6))");
-            Dice.Reads("4d6 highest", "seq", "(highest (dice 4 6))");
-            Dice.Reads("4d6 highest 2", "seq", "(highest_n (dice 4 6) 2)");
+            Dice.Reads("4d6 highest", "seq<int>", "(highest (dice 4 6))");
+            Dice.Reads("4d6 highest 2", "seq<int>", "(highest_n (dice 4 6) 2)");
             Dice.Reads("4d6 highest 2", "int", "(highest_n (dice 4 6) 2)");
             // the sum of the kept values: numeric operators take a selection without "sum"
             Dice.Reads("4d6 highest 3 + 2", "expr", "(add (highest_n (dice 4 6) 3) 2)");
@@ -162,7 +162,7 @@ namespace Tests.Grammars
 
         [DataTestMethod]
         [DataRow("true ? false : true", "(when_true_false<bool> true false true)")]
-        [DataRow("true ? [1, 2] : 2d6:3", "(when_true_false<seq> true (sequence {1 2}) (times<colon> (dice 2 6) 3))")]
+        [DataRow("true ? [1, 2] : 2d6:3", "(when_true_false<seq<int>> true (sequence<int> {1 2}) (times<colon> (dice 2 6) 3))")]
         [DataRow("d20 > 10 ? 1 < 2 : false and true", "(when_true_false<bool> (greater (die 20) 10) (less 1 2) (and false true))")]
         // a die is both a number and a sequence: the int overload is listed first, so it's preferred
         [DataRow("true ? d6 : 2d6", "(when_true_false<int> true (die 6) (dice 2 6))")]
@@ -188,8 +188,8 @@ namespace Tests.Grammars
         /// <summary>«condition ? value» без else для условий и последовательностей: false и пустая последовательность.</summary>
         [DataTestMethod]
         [DataRow("true ? false", "(when_true<bool> true false)")]
-        [DataRow("(d20 > 10 ? 4d6) highest", "(highest (paren<seq> (when_true<seq> (greater (die 20) 10) (dice 4 6))))")]
-        [DataRow("(true ? [1, 2]) sum", "(sum (paren<seq> (when_true<seq> true (sequence {1 2}))))")]
+        [DataRow("(d20 > 10 ? 4d6) highest", "(highest (paren<seq<int>> (when_true<seq<int>> (greater (die 20) 10) (dice 4 6))))")]
+        [DataRow("(true ? [1, 2]) sum", "(sum (paren<seq<int>> (when_true<seq<int>> true (sequence<int> {1 2}))))")]
         // the ternary, not a repetition in the branch without a fallback
         [DataRow("true ? 1 : 2", "(when_true_false<int> true 1 2)")]
         public void ConditionalWithoutFallbackKeepsTheBranchType(string input, string expected) =>
@@ -284,9 +284,9 @@ namespace Tests.Grammars
         [DataRow("4d6highest 3", "(highest_n (dice 4 6) 3)")]
         [DataRow("4d6l 1", "(lowest_n (dice 4 6) 1)")]
         [DataRow("4d6sum", "(sum (dice 4 6))")]
-        [DataRow("4d6max", "(max<seq> (dice 4 6))")]
-        [DataRow("1..6min", "(min<seq> (range<dots> 1 6))")]
-        [DataRow("[1, 2]total", "(sum (sequence {1 2}))")]
+        [DataRow("4d6max", "(max<seq<int>> (dice 4 6))")]
+        [DataRow("1..6min", "(min<seq<int>> (range<dots> 1 6))")]
+        [DataRow("[1, 2]total", "(sum (sequence<int> {1 2}))")]
         [DataRow("d6:3highest 2", "(highest_n (times<colon> (die 6) 3) 2)")]
         [DataRow("4d6highest 3lowest", "(lowest (highest_n (dice 4 6) 3))")]
         public void AggregatorMayTouchTheSequence(string input, string expected) =>
@@ -309,14 +309,63 @@ namespace Tests.Grammars
         public void RangeDotsAreGluedAndTheWordIsSpaced(string input) =>
             Dice.Fails(input, "expr");
 
+        /// <summary>
+        /// Тип списка — первый тип, к которому сводятся все элементы: int, bool, seq&lt;int&gt;, seq&lt;bool&gt;.
+        /// «c ? v» — и число, и условие, composite — и число, и последовательность: побеждает число.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow("[true, false]", "(sequence<bool> {true false})")]
+        [DataRow("[d20 > 10, false]", "(sequence<bool> {(greater (die 20) 10) false})")]
+        [DataRow("[10, d20 > 10 ? 5]", "(sequence<int> {10 (when_true<int> (greater (die 20) 10) 5)})")]
+        [DataRow("[false, d20 > 10 ? 5]", "(sequence<bool> {false (when_true<int> (greater (die 20) 10) 5)})")]
+        [DataRow("[4d6, 2d6]", "(sequence<int> {(dice 4 6) (dice 2 6)})")]
+        [DataRow("[4d6, [1, 2]]", "(sequence<seq<int>> {(dice 4 6) (sequence<int> {1 2})})")]
+        [DataRow("[1..3, d6:2]", "(sequence<seq<int>> {(range<dots> 1 3) (times<colon> (die 6) 2)})")]
+        [DataRow("[[true], [false, true]]", "(sequence<seq<bool>> {(sequence<bool> {true}) (sequence<bool> {false true})})")]
+        [DataRow("([true])", "(paren<seq<bool>> (sequence<bool> {true}))")]
+        public void ListTypeIsTheFirstTypeOfAllElements(string input, string expected) =>
+            Dice.Reads(input, "expr", expected);
+
+        [DataTestMethod]
+        [DataRow("[1, 2]", "seq<int>")]
+        [DataRow("[true]", "seq<bool>")]
+        [DataRow("[[1], [2]]", "seq<seq<int>>")]
+        [DataRow("[[true]]", "seq<seq<bool>>")]
+        public void EverySequenceTypeIsAType(string input, string type) =>
+            Assert.IsNotNull(Dice.Tree(input, type));
+
+        [DataTestMethod]
+        // no type fits all elements
+        [DataRow("[1, [2]]")]
+        [DataRow("[[1], [true]]")]
+        [DataRow("[[1], true]")]
+        // two levels of nesting
+        [DataRow("[[[1]]]")]
+        // only sequences of numbers have operators so far
+        [DataRow("[true] sum")]
+        [DataRow("[true, false] highest 1")]
+        [DataRow("[[1], [2]] highest")]
+        public void ListElementsShareOneTypeOfAtMostTwoLevels(string input) =>
+            Dice.Fails(input, "expr");
+
+        [DataTestMethod]
+        [DataRow("true ? [true] : [false, true]",
+            "(when_true_false<seq<bool>> true (sequence<bool> {true}) (sequence<bool> {false true}))")]
+        [DataRow("true ? [[1]]", "(when_true<seq<seq<int>>> true (sequence<seq<int>> {(sequence<int> {1})}))")]
+        [DataRow("true ? [[true]] : [[false], [true]]",
+            "(when_true_false<seq<seq<bool>>> true (sequence<seq<bool>> {(sequence<bool> {true})}) " +
+            "(sequence<seq<bool>> {(sequence<bool> {false}) (sequence<bool> {true})}))")]
+        public void ConditionalsTakeEverySequenceType(string input, string expected) =>
+            Dice.Reads(input, "expr", expected);
+
         [TestMethod]
         public void DieIsBothNumberAndSequence()
         {
             Dice.Reads("2d6", "int", "(dice 2 6)");
-            Dice.Reads("2d6", "seq", "(dice 2 6)");
+            Dice.Reads("2d6", "seq<int>", "(dice 2 6)");
             Dice.Reads("2d6", "expr", "(dice 2 6)");
             Dice.Reads("(2d6)", "expr", "(paren<int> (dice 2 6))");
-            Dice.Reads("(2d6) highest", "expr", "(highest (paren<seq> (dice 2 6)))");
+            Dice.Reads("(2d6) highest", "expr", "(highest (paren<seq<int>> (dice 2 6)))");
         }
 
         [TestMethod]

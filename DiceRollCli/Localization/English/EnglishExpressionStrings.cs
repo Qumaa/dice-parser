@@ -77,9 +77,9 @@ namespace DiceRoll.Localization
             ["lowest"] = "the lowest rolled value of the sequence",
             ["highest_n"] = "keeps the N highest values: 4d6 highest 3",
             ["lowest_n"] = "keeps the N lowest values: 2d20 lowest 1",
-            ["max<seq>"] = "the largest possible value of an element: 4d6 max is 6",
+            ["max<seq<int>>"] = "the largest possible value of an element: 4d6 max is 6",
             ["max<int>"] = "the largest possible value: 4d6 sum max is 24",
-            ["min<seq>"] = "the smallest possible value of an element: 4d6 min is 1",
+            ["min<seq<int>>"] = "the smallest possible value of an element: 4d6 min is 1",
             ["min<int>"] = "the smallest possible value: 4d6 sum min is 4",
 
             // sequence producers
