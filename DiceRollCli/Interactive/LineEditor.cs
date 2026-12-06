@@ -71,6 +71,13 @@ namespace DiceRoll.Interactive
                 Cursor++;
         }
 
+        /// <summary>Заменяет участок [<paramref name="from"/>, <paramref name="to"/>) на <paramref name="text"/>; курсор — после него.</summary>
+        public void ReplaceRange(int from, int to, string text)
+        {
+            _text.Remove(from, to - from).Insert(from, text);
+            Cursor = from + text.Length;
+        }
+
         public void Replace(string text)
         {
             _text.Clear().Append(text);

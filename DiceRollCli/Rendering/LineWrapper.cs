@@ -96,7 +96,12 @@ namespace DiceRoll.Rendering
                 if (text.Length is 0)
                     return;
 
-                _current.Add(new Span(text, style));
+                // words of one style stay one span
+                if (_current.Count > 0 && _current[^1].Style == style)
+                    _current[^1] = new Span(_current[^1].Text + text, style);
+                else
+                    _current.Add(new Span(text, style));
+
                 _currentWidth += text.Length;
             }
 

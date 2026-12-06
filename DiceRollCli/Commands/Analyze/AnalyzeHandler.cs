@@ -28,14 +28,17 @@ namespace DiceRoll
         private readonly AnalyzeCommandStrings _strings;
         private readonly AnalyzeBarsBuilder _barsBuilder;
 
-        public AnalyzeHandler(AnalyzeCommandStrings strings, AnalyzeBarsBuilder barsBuilder)
+        private readonly ExpressionInput _input;
+
+        public AnalyzeHandler(AnalyzeCommandStrings strings, AnalyzeBarsBuilder barsBuilder, ExpressionInput input)
         {
             _strings = strings;
+            _input = input;
             _barsBuilder = barsBuilder;
         }
 
         public Block Handle(AnalyzeRequest request) =>
-            request.Width.Apply(ExpressionInput.Render(request.Expression, tree => new StackBlock(
+            request.Width.Apply(_input.Render(request.Expression, tree => new StackBlock(
                 BlankBlock.Instance,
                 TextBlock.Of(tree.Input, Style.Header),
                 BlankBlock.Instance,

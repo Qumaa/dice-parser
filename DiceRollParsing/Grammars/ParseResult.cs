@@ -159,6 +159,34 @@ namespace DiceRoll.Parsing.Grammars
         }
     }
 
+    /// <summary>
+    /// Ввод можно было бы продолжить, но то, чем он кончается, само по себе стоять здесь не может — только начинать
+    /// что-то длиннее: в «5 + true» true годится для сложения лишь как начало «true ? 1».
+    /// </summary>
+    public sealed class DeadEndError : ParseError
+    {
+        public override int Position { get; }
+
+        public int Length => Input.TrimEnd().Length - Position;
+
+        /// <summary>Правило или группа, которой должен был соответствовать ввод.</summary>
+        public string Start { get; }
+
+        /// <summary>Правило, которым читается конец ввода.</summary>
+        public string Rule { get; }
+
+        internal DeadEndError(string input, string start, int position, string rule) : base(input)
+        {
+            Start = start;
+            Position = position;
+            Rule = rule;
+        }
+
+        public override string Format(DisplayNames names) =>
+            $"'{Input.Substring(Position).Trim()}' ({names.Of(Rule)}) can't stand here by itself, " +
+            $"it can only begin something longer:{Environment.NewLine}{Pointer(Position, Length)}";
+    }
+
     public sealed class ExpectedTerminal
     {
         public string Description { get; }

@@ -118,10 +118,10 @@ namespace DiceRoll
 
         public override IReadOnlyList<Line> Layout(int width)
         {
-            string t = true.ToString();
+            string t = BooleanLiterals.Of(true);
             string pt = _ofTrue.ToString();
 
-            string f = false.ToString();
+            string f = BooleanLiterals.Of(false);
             string pf = _ofTrue.Inversed().ToString();
 
             int left = Math.Max(t.Length, pt.Length);

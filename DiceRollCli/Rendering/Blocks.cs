@@ -63,6 +63,17 @@ namespace DiceRoll.Rendering
             _blocks.SelectMany(x => x.Layout(width)).ToArray();
     }
 
+    /// <summary>Ничего: ни одной строки.</summary>
+    public sealed class EmptyBlock : Block
+    {
+        public static readonly EmptyBlock Instance = new();
+
+        private EmptyBlock() { }
+
+        public override IReadOnlyList<Line> Layout(int width) =>
+            Array.Empty<Line>();
+    }
+
     /// <summary>Пустая строка.</summary>
     public sealed class BlankBlock : Block
     {

@@ -31,14 +31,17 @@ namespace DiceRoll
         /// <summary>Итог и каждый шаг вычисления деревом.</summary>
         public RollPresentation Trees { get; }
 
-        public RollHandler(RollCommandStrings strings)
+        private readonly ExpressionInput _input;
+
+        public RollHandler(RollCommandStrings strings, ExpressionInput input)
         {
+            _input = input;
             Results = new ResultPresentation(new RollResultVisitor(strings.FailedToPass));
             Trees = new TreePresentation(ExpressionTreePlotter.CreateDefault(strings));
         }
 
         public Block Handle(RollRequest request) =>
-            ExpressionInput.Render(request.Expression, tree => Roll(tree, request));
+            _input.Render(request.Expression, tree => Roll(tree, request));
 
         private static Block Roll(ExpressionTree tree, RollRequest request)
         {
@@ -106,7 +109,7 @@ namespace DiceRoll
             _visitResult = $"[{string.Join(", ", sequence.Select(x => VisitForString(x)))}]";
 
         public void ForAssertion(IAssertion assertion) =>
-            _visitResult = assertion.CachedEvaluation.ToString();
+            _visitResult = BooleanLiterals.Of(assertion.CachedEvaluation);
 
         public string VisitForString(INode node)
         {

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using DiceRoll.Parsing.Grammars;
 using DiceRoll.Parsing.Languages;
 
@@ -17,14 +18,18 @@ namespace DiceRoll.Parsing.Expressions
 
         public Grammar Grammar => Language.Grammar;
 
+        /// <summary>Правила, которые читаются как одно значение (числа, логические значения, кости).</summary>
+        public IReadOnlyCollection<string> Operands { get; }
+
         private readonly ExpressionLanguageBuilder _source;
 
         internal ExpressionLanguage(Language language, HandlersTable handlers, ExpressionNames names,
-            ExpressionLanguageBuilder source)
+            IReadOnlyCollection<string> operands, ExpressionLanguageBuilder source)
         {
             Language = language;
             Handlers = handlers;
             Names = names;
+            Operands = operands;
             _source = source;
         }
 

@@ -89,66 +89,130 @@ namespace Tests.Interactive
             Assert.IsFalse(inputs.TryPrevious("", out _));
         }
 
-        [TestMethod]
-        public void HistoryShowsBottomAndScrolls()
+        private static History Records(params string[] texts)
         {
             History history = new();
-            for (int i = 1; i <= 5; i++)
-                history.Write(TextBlock.Plain(i.ToString()));
 
-            CollectionAssert.AreEqual(new[] { "4", "5" }, Text(history.Visible(10, 2)));
+            foreach (string text in texts)
+            {
+                history.Begin();
+                history.Write(TextBlock.Plain(text));
+            }
+
+            return history;
+        }
+
+        [TestMethod]
+        public void HistoryShowsNewestRecordFirstAndScrolls()
+        {
+            History history = Records("1", "2", "3", "4", "5");
+
+            CollectionAssert.AreEqual(new[] { "5", "", "4" }, Text(history.Visible(10, 3)));
+
+            // down is older
+            history.ScrollDown(2);
+            CollectionAssert.AreEqual(new[] { "4", "", "3" }, Text(history.Visible(10, 3)));
+
+            // can't scroll past the oldest
+            history.ScrollDown(100);
+            CollectionAssert.AreEqual(new[] { "2", "", "1" }, Text(history.Visible(10, 3)));
 
             history.ScrollUp(2);
-            CollectionAssert.AreEqual(new[] { "2", "3" }, Text(history.Visible(10, 2)));
+            CollectionAssert.AreEqual(new[] { "3", "", "2" }, Text(history.Visible(10, 3)));
 
-            // can't scroll past the top
-            history.ScrollUp(100);
-            CollectionAssert.AreEqual(new[] { "1", "2" }, Text(history.Visible(10, 2)));
-
-            history.ScrollDown(1);
-            CollectionAssert.AreEqual(new[] { "2", "3" }, Text(history.Visible(10, 2)));
-
-            // new output brings the view back down
+            // a new record brings the view back to the top
+            history.Begin();
             history.Write(TextBlock.Plain("6"));
-            CollectionAssert.AreEqual(new[] { "5", "6" }, Text(history.Visible(10, 2)));
+            CollectionAssert.AreEqual(new[] { "6", "", "5" }, Text(history.Visible(10, 3)));
+        }
+
+        [TestMethod]
+        public void RecordKeepsItsOwnOrderAndShowsItsBeginning()
+        {
+            History history = Records("a");
+            history.Write(TextBlock.Plain("b"));
+            history.Write(TextBlock.Plain("c"));
+            history.Begin();
+            history.Write(TextBlock.Plain("new"));
+
+            CollectionAssert.AreEqual(new[] { "new", "", "a", "b", "c" }, Text(history.Visible(10, 10)));
+
+            history.ScrollDown(2);
+            CollectionAssert.AreEqual(new[] { "a", "b" }, Text(history.Visible(10, 2)));
         }
 
         [TestMethod]
         public void HistoryRelayoutsOnWidthChange()
         {
-            History history = new();
-            history.Write(TextBlock.Plain("one two"));
+            History history = Records("one two");
 
             CollectionAssert.AreEqual(new[] { "one two" }, Text(history.Visible(10, 5)));
             CollectionAssert.AreEqual(new[] { "one ", "two" }, Text(history.Visible(4, 5)));
         }
 
-        private static InteractiveScreen Screen(History history, LineEditor editor) =>
-            new(history, editor, new FixedHintAnalyzer("hint"), "> ");
+        private static InteractiveScreen Screen(History history, LineEditor editor, string panel = "") =>
+            Screen(history, editor, panel, new Explanation());
 
-        private sealed class FixedHintAnalyzer : InputAnalyzer
+        private static InteractiveScreen Screen(History history, LineEditor editor, string panel, Explanation explanation) =>
+            new(history, editor, new FixedPanelAnalyzer(panel), explanation, new TestStrings());
+
+        private sealed class TestStrings : InteractiveStrings
         {
-            private readonly string _hint;
+            public override string Prompt => "> ";
+            public override string Welcome => "welcome";
+            public override string KeysHint => "keys";
+            public override string ExitDescription => "exit";
+            public override string Unavailable => "unavailable";
+            public override string MoreHints(int count) => $"+{count}";
+        }
 
-            public FixedHintAnalyzer(string hint) =>
-                _hint = hint;
+        /// <summary>Любая строка выполнима, а в панели — заданный текст (пустой — ничего).</summary>
+        private sealed class FixedPanelAnalyzer : InputAnalyzer
+        {
+            private readonly Block _panel;
 
-            public override InputAnalysis Analyze(string input) =>
-                new(new[] { Span.Plain(input) }, TextBlock.Plain(_hint));
+            public FixedPanelAnalyzer(string panel) =>
+                _panel = panel.Length > 0 ? new PreformattedBlock(panel, Style.Plain) : EmptyBlock.Instance;
+
+            public override InputAnalysis Analyze(string input, int cursor) =>
+                new RunnableInput(new[] { Span.Plain(input) }, _panel, Array.Empty<Completion>());
         }
 
         [TestMethod]
-        public void ScreenPinsInputAndHintsToBottom()
+        public void HistoryAtTopInputAndKeysAtBottom()
         {
-            History history = new();
-            history.Write(TextBlock.Plain("4"));
-
-            Frame frame = Screen(history, Typed("roll")).Compose(new ScreenSize(10, 6));
+            Frame frame = Screen(Records("4"), Typed("roll")).Compose(new ScreenSize(10, 6));
 
             CollectionAssert.AreEqual(
-                new[] { "4", "", "", "──────────", "> roll", "hint" },
+                new[] { "4", "", "", "──────────", "> roll", "keys" },
                 Text(frame.Rows));
             Assert.AreEqual(new CursorPosition(4, 6), frame.Cursor);
+        }
+
+        [TestMethod]
+        public void PanelStandsAboveInputWhichStaysInPlace()
+        {
+            ScreenSize size = new(10, 6);
+
+            Frame quiet = Screen(Records("4"), Typed("roll")).Compose(size);
+            Frame error = Screen(Records("4"), Typed("roll"), "err").Compose(size);
+
+            CollectionAssert.AreEqual(
+                new[] { "4", "", "──────────", "err", "> roll", "keys" },
+                Text(error.Rows));
+            Assert.AreEqual(quiet.Cursor, error.Cursor);
+        }
+
+        [TestMethod]
+        public void ExplanationIsShownWhileTheLineIsTheSame()
+        {
+            Explanation explanation = new();
+            explanation.Show("roll", TextBlock.Plain("why"));
+            ScreenSize size = new(10, 6);
+
+            CollectionAssert.Contains(Text(Screen(new History(), Typed("roll"), "", explanation).Compose(size).Rows), "why");
+            CollectionAssert.DoesNotContain(
+                Text(Screen(new History(), Typed("roll "), "", explanation).Compose(size).Rows), "why");
         }
 
         [TestMethod]
@@ -159,7 +223,7 @@ namespace Tests.Interactive
             Frame frame = Screen(new History(), editor).Compose(new ScreenSize(5, 6));
 
             CollectionAssert.AreEqual(
-                new[] { "", "─────", "> rol", "l 2d6", "", "hint" },
+                new[] { "", "─────", "> rol", "l 2d6", "", "keys" },
                 Text(frame.Rows));
             // right after a full row: at the start of the next one
             Assert.AreEqual(new CursorPosition(4, 0), frame.Cursor);
@@ -169,12 +233,35 @@ namespace Tests.Interactive
         }
 
         [TestMethod]
-        public void ScreenTooLowKeepsInput()
+        public void ScreenTooLowKeepsInputAndKeys()
         {
-            Frame frame = Screen(new History(), Typed("d6")).Compose(new ScreenSize(10, 2));
+            Frame frame = Screen(new History(), Typed("d6"), "err").Compose(new ScreenSize(10, 2));
 
-            CollectionAssert.AreEqual(new[] { "> d6", "hint" }, Text(frame.Rows));
+            CollectionAssert.AreEqual(new[] { "> d6", "keys" }, Text(frame.Rows));
             Assert.AreEqual(new CursorPosition(0, 4), frame.Cursor);
+        }
+
+        [TestMethod]
+        public void LongPanelIsFoldedWhenHistoryNeedsTheRoom()
+        {
+            History history = Records("a", "b", "c", "d", "e", "f");
+
+            Frame frame = Screen(history, Typed("d6"), "1\n2\n3\n4\n5\n6\n7").Compose(new ScreenSize(10, 12));
+
+            // 9 rows above the rule: half for the panel, the rest for the history
+            CollectionAssert.AreEqual(
+                new[] { "f", "", "e", "", "d", "──────────", "1", "2", "3", "+4", "> d6", "keys" },
+                Text(frame.Rows));
+        }
+
+        [TestMethod]
+        public void PanelTakesWhatHistoryDoesNotNeed()
+        {
+            Frame frame = Screen(Records("a"), Typed("d6"), "1\n2\n3\n4\n5\n6\n7").Compose(new ScreenSize(10, 12));
+
+            CollectionAssert.AreEqual(
+                new[] { "a", "", "──────────", "1", "2", "3", "4", "5", "6", "7", "> d6", "keys" },
+                Text(frame.Rows));
         }
 
         [TestMethod]

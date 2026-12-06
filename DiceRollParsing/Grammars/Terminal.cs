@@ -25,13 +25,40 @@ namespace DiceRoll.Parsing.Grammars
         /// </summary>
         public abstract int Match(in Substring remaining, GrammarContext context);
 
+        /// <summary>
+        /// Написания терминала, которыми можно продолжить уже набранное <paramref name="typed"/> (пустое — все).
+        /// Если <paramref name="typed"/> уже само является написанием, продолжать нечего: «s» — уже сумма,
+        /// и «summation» к ней не предлагается. Терминалы без перечислимых написаний (числа) их не дают.
+        /// </summary>
+        public virtual IReadOnlyList<string> Completions(string typed, GrammarContext context) =>
+            Array.Empty<string>();
+
+        /// <summary>
+        /// Может ли терминал без перечислимых написаний стоять вплотную к <paramref name="before"/> через
+        /// <paramref name="join"/>. Без сведений о первом символе — может.
+        /// </summary>
+        internal virtual bool MayTouch(Join join, char before) =>
+            true;
+
         public override string ToString() =>
             Description;
+
+        private protected static IReadOnlyList<string> CompletionsAmong(IEnumerable<string> spellings, string typed,
+            StringComparison comparison)
+        {
+            string[] all = spellings.ToArray();
+
+            if (all.Any(x => string.Equals(x, typed, comparison)))
+                return Array.Empty<string>();
+
+            return all.Where(x => x.Length > typed.Length && x.StartsWith(typed, comparison)).ToArray();
+        }
     }
 
     internal sealed class LiteralTerminal : Terminal
     {
         private readonly string[] _values;
+        private readonly string[] _declared;
         private readonly StringComparison _comparison;
 
         public override string Description { get; }
@@ -45,12 +72,16 @@ namespace DiceRoll.Parsing.Grammars
             if (values.Length == 0 || values.Any(string.IsNullOrEmpty))
                 throw new ArgumentException("Literal values must be non-empty strings.", nameof(values));
 
+            _declared = values.Distinct().ToArray();
             // longest first, so that "highest" wins over "h" and "==" over "="
-            _values = values.Distinct().OrderByDescending(x => x.Length).ToArray();
+            _values = _declared.OrderByDescending(x => x.Length).ToArray();
             _comparison = comparison;
 
             Description = string.Join(" | ", values.Select(x => $"'{x}'"));
         }
+
+        public override IReadOnlyList<string> Completions(string typed, GrammarContext context) =>
+            CompletionsAmong(_declared, typed, _comparison);
 
         public override int Match(in Substring remaining, GrammarContext context)
         {
@@ -71,6 +102,10 @@ namespace DiceRoll.Parsing.Grammars
         public override string Description => "unsigned integer";
 
         private UnsignedIntegerTerminal() { }
+
+        // always starts with a digit
+        internal override bool MayTouch(Join join, char before) =>
+            join.CanTouch(before, '0');
 
         public override int Match(in Substring remaining, GrammarContext context)
         {
@@ -121,6 +156,14 @@ namespace DiceRoll.Parsing.Grammars
             _comparison = comparison;
             Description = description ?? $"<{category}>";
         }
+
+        public override IReadOnlyList<string> Completions(string typed, GrammarContext context) =>
+            context is null
+                ? Array.Empty<string>()
+                : CompletionsAmong(
+                    (context.GetCandidates(_category) ?? Enumerable.Empty<string>()).Where(x => !string.IsNullOrEmpty(x)),
+                    typed,
+                    _comparison);
 
         public override int Match(in Substring remaining, GrammarContext context)
         {

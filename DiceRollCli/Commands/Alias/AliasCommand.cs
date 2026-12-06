@@ -5,7 +5,8 @@ namespace DiceRoll
 {
     internal sealed class AliasCommand : Command
     {
-        public AliasCommand(AliasCommandStrings strings, BlockOutput output) : base("alias", strings.Description) =>
-            SetAction(_ => output.Write(TextBlock.Plain(DiceCommandStrings.WIP)));
+        public AliasCommand(AliasCommandStrings strings, string underDevelopment, BlockOutput output) :
+            base("alias", strings.Description) =>
+            SetAction(_ => output.Write(TextBlock.Plain(underDevelopment)));
     }
 }

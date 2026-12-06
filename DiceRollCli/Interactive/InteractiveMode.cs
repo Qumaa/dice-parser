@@ -1,5 +1,6 @@
 using System;
 using System.CommandLine;
+using System.Linq;
 using System.Threading;
 using DiceRoll.Rendering;
 
@@ -19,7 +20,9 @@ namespace DiceRoll.Interactive
         private readonly LineEditor _editor = new();
         private readonly InputHistory _inputs = new();
         private readonly InteractiveSession _session = new();
+        private readonly Explanation _explanation = new();
         private readonly CommandLineRunner _runner;
+        private readonly InputAnalyzer _analyzer;
         private readonly InteractiveScreen _screen;
         private readonly FrameWriter _writer;
 
@@ -31,8 +34,9 @@ namespace DiceRoll.Interactive
             DiceCommand root = new(strings, _history);
             root.Add(new ExitCommand(_strings, _session));
             _runner = new CommandLineRunner(root, _history);
+            _analyzer = new CommandLineAnalyzer(root, strings.Expression);
 
-            _screen = new InteractiveScreen(_history, _editor, new PlainInputAnalyzer(_strings), _strings.Prompt);
+            _screen = new InteractiveScreen(_history, _editor, _analyzer, _explanation, _strings);
             _writer = new FrameWriter(terminal.Output, new AnsiSpanFormat(Theme.Default));
         }
 
@@ -52,8 +56,8 @@ namespace DiceRoll.Interactive
 
         private void Loop()
         {
+            _history.Begin();
             _history.Write(TextBlock.Of(_strings.Welcome, Style.Muted));
-            _history.Write(BlankBlock.Instance);
 
             ScreenSize drawn = new(0, 0);
 
@@ -101,6 +105,10 @@ namespace DiceRoll.Interactive
 
                 case ConsoleKey.Escape:
                     _editor.Clear();
+                    break;
+
+                case ConsoleKey.Tab:
+                    TabCompletion.Apply(_editor, _analyzer.Analyze(_editor.Text, _editor.Cursor).Completions);
                     break;
 
                 case ConsoleKey.Backspace:
@@ -160,19 +168,29 @@ namespace DiceRoll.Interactive
             }
         }
 
+        /// <summary>
+        /// Выполняет строку, если её можно выполнить; у недописанной показывает, почему нельзя, а ошибка и так видна.
+        /// </summary>
         private void Submit()
         {
             string line = _editor.Text;
 
-            _editor.Clear();
-            _inputs.Add(line);
+            switch (_analyzer.Analyze(line, _editor.Cursor))
+            {
+                case RunnableInput runnable:
+                    _editor.Clear();
+                    _inputs.Add(line);
 
-            if (string.IsNullOrWhiteSpace(line))
-                return;
+                    // a record of its own, which starts with the echo that keeps the highlighting of the input
+                    _history.Begin();
+                    _history.Write(new TextBlock(runnable.Input.Prepend(new Span(_strings.Prompt, Style.Muted)).ToArray()));
+                    _runner.Run(line);
+                    break;
 
-            _history.Write(new TextBlock(new Span(_strings.Prompt, Style.Muted), new Span(line, Style.Header)));
-            _runner.Run(line);
-            _history.Write(BlankBlock.Instance);
+                case UnfinishedInput unfinished:
+                    _explanation.Show(line, unfinished.Explanation);
+                    break;
+            }
         }
     }
 

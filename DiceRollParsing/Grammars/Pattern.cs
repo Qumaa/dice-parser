@@ -109,11 +109,22 @@ namespace DiceRoll.Parsing.Grammars
         }
 
         /// <summary>
-        /// Маркер внутри <see cref="Sequence"/>: между соседними элементами не допускается пробельных символов.
-        /// По умолчанию между элементами последовательности разрешён любой whitespace.
+        /// Маркер внутри <see cref="Sequence"/>: соседние элементы идут вплотную, пробелы между ними запрещены («2d6»).
+        /// По умолчанию между элементами разрешён любой whitespace, но два «словесных» символа не могут соприкасаться.
         /// </summary>
-        public static Pattern NoSpace() =>
-            NoSpacePattern.Instance;
+        public static Pattern ForceGlue() =>
+            JoinPattern.Glued;
+
+        /// <summary>
+        /// Маркер внутри <see cref="Sequence"/>: между соседними элементами может быть пробел, а может и не быть —
+        /// даже если оба «словесные».
+        /// </summary>
+        public static Pattern AllowGlue() =>
+            JoinPattern.MaybeGlued;
+
+        /// <summary>Маркер внутри <see cref="Sequence"/>: между соседними элементами обязателен пробел.</summary>
+        public static Pattern ForceSpace() =>
+            JoinPattern.Spaced;
 
         private static Pattern[] Validate(Pattern[] patterns, string paramName)
         {
@@ -184,10 +195,21 @@ namespace DiceRoll.Parsing.Grammars
         }
     }
 
-    internal sealed class NoSpacePattern : Pattern
+    /// <summary>Маркер стыка между соседними элементами последовательности.</summary>
+    internal sealed class JoinPattern : Pattern
     {
-        public static readonly NoSpacePattern Instance = new();
+        public static readonly JoinPattern Glued = new(Join.ForceGlue, "ForceGlue");
+        public static readonly JoinPattern MaybeGlued = new(Join.AllowGlue, "AllowGlue");
+        public static readonly JoinPattern Spaced = new(Join.ForceSpace, "ForceSpace");
 
-        private NoSpacePattern() { }
+        public Join Join { get; }
+
+        public string Name { get; }
+
+        private JoinPattern(Join join, string name)
+        {
+            Join = join;
+            Name = name;
+        }
     }
 }

@@ -10,8 +10,8 @@ namespace Tests.Grammars
         private static GrammarBuilder Arithmetics() =>
             new GrammarBuilder()
                 .Rule("uscalar", UnsignedInteger())
-                .Rule("scalar", Sequence(Optional(Literal("-")), NoSpace(), Reference("uscalar")))
-                .Rule("die", Sequence(Optional(Reference("uscalar"), "1"), NoSpace(), Literal("d"), NoSpace(), Reference("uscalar")))
+                .Rule("scalar", Sequence(Optional(Literal("-")), ForceGlue(), Reference("uscalar")))
+                .Rule("die", Sequence(Optional(Reference("uscalar"), "1"), ForceGlue(), Literal("d"), ForceGlue(), Reference("uscalar")))
                 .Rule("bool", Literal("true", "false"))
                 .Rule("add", Sequence(Reference("int"), Literal("+"), Reference("int")))
                 .Rule("subtract", Sequence(Reference("int"), Literal("-"), Reference("int")))
@@ -56,7 +56,7 @@ namespace Tests.Grammars
         {
             Grammar without = new GrammarBuilder()
                 .Rule("uscalar", UnsignedInteger())
-                .Rule("scalar", Sequence(Optional(Literal("-")), NoSpace(), Reference("uscalar")))
+                .Rule("scalar", Sequence(Optional(Literal("-")), ForceGlue(), Reference("uscalar")))
                 .Group("int", "uscalar", "scalar")
                 .Build();
 
@@ -73,7 +73,7 @@ namespace Tests.Grammars
         {
             GrammarBuilder builder = new GrammarBuilder()
                 .Rule("uscalar", UnsignedInteger())
-                .Rule("die", Sequence(Optional(Reference("uscalar"), "1"), NoSpace(), Literal("d"), NoSpace(), Reference("uscalar")))
+                .Rule("die", Sequence(Optional(Reference("uscalar"), "1"), ForceGlue(), Literal("d"), ForceGlue(), Reference("uscalar")))
                 .Rule("name", Regex("[a-z_][a-z0-9_]*", "name"))
                 .Rule("let", Sequence(Literal("let"), Reference("name"), Literal("="), Reference("value")))
                 .Rule("cast", Sequence(Reference("value"), Literal("as"), Reference("name")))
@@ -103,7 +103,7 @@ namespace Tests.Grammars
             Assert.ThrowsException<GrammarException>(() =>
                 new GrammarBuilder()
                     .Rule("uscalar", UnsignedInteger())
-                    .Rule("die", Sequence(Optional(Reference("uscalar"), "one"), NoSpace(), Literal("d"), NoSpace(), Reference("uscalar")))
+                    .Rule("die", Sequence(Optional(Reference("uscalar"), "one"), ForceGlue(), Literal("d"), ForceGlue(), Reference("uscalar")))
                     .Build());
         }
 

@@ -10,7 +10,7 @@ namespace DiceRoll
         private const int DefaultMaxWidth = 64;
 
         public AnalyzeCommand(AnalyzeCommandStrings strings, DiceExpressionArgument argument,
-            AnalyzeBarsBuilder barsBuilder, BlockOutput output) : base("analyze", strings.Description)
+            AnalyzeBarsBuilder barsBuilder, ExpressionInput input, BlockOutput output) : base("analyze", strings.Description)
         {
             Aliases.Add("a");
             Add(argument);
@@ -21,7 +21,7 @@ namespace DiceRoll
             NormalizePlotBarsOption normalizeOption = new(strings, false);
             Add(normalizeOption);
 
-            AnalyzeHandler handler = new(strings, barsBuilder);
+            AnalyzeHandler handler = new(strings, barsBuilder, input);
 
             SetAction(result => output.Write(handler.Handle(new AnalyzeRequest(
                 result.GetValue(argument).ToArray(),

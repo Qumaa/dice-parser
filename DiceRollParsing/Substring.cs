@@ -21,7 +21,7 @@ namespace DiceRoll.Parsing
 
         public Substring(string source, int start, int length)
         {
-            ArgumentException.ThrowIfNullOrEmpty(source);
+            ArgumentNullException.ThrowIfNull(source);
             ArgumentOutOfRangeException.ThrowIfLessThan(start, 0);
             ArgumentOutOfRangeException.ThrowIfGreaterThan(start + length, source.Length);
             

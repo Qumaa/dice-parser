@@ -15,6 +15,15 @@ namespace DiceRoll.Rendering
         public static readonly Style Value = new(nameof(Value));
         public static readonly Style Error = new(nameof(Error));
 
+        /// <summary>Оператор или ключевое слово языка костей.</summary>
+        public static readonly Style Keyword = new(nameof(Keyword));
+
+        /// <summary>Имя команды.</summary>
+        public static readonly Style Command = new(nameof(Command));
+
+        /// <summary>Опция команды и её значение.</summary>
+        public static readonly Style Option = new(nameof(Option));
+
         public string Name { get; }
 
         private Style(string name) =>

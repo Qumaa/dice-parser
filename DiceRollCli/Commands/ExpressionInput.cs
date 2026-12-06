@@ -5,19 +5,34 @@ using DiceRoll.Rendering;
 
 namespace DiceRoll
 {
-    internal static class ExpressionInput
+    /// <summary>Разбирает выражение команды и строит по нему вывод, а если выражение не получилось — выводит ошибку.</summary>
+    internal sealed class ExpressionInput
     {
-        /// <summary>Разбирает выражение и строит по нему вывод, а если выражение не получилось — выводит ошибку.</summary>
-        public static Block Render(IEnumerable<string> expression, Func<ExpressionTree, Block> render)
+        private readonly ExpressionParser _parser;
+        private readonly ExpressionErrors _errors;
+
+        public ExpressionInput(ExpressionParser parser, ExpressionErrors errors)
+        {
+            _parser = parser;
+            _errors = errors;
+        }
+
+        public static ExpressionInput Create(ExpressionStrings strings)
+        {
+            ExpressionParser parser = ExpressionParser.Default;
+            return new ExpressionInput(parser, new ExpressionErrors(parser, new GrammarVocabulary(parser.Language, strings)));
+        }
+
+        public Block Render(IEnumerable<string> expression, Func<ExpressionTree, Block> render)
         {
             // todo: ambiguous input (AmbiguousExpression) — let the user pick one of the readings
-            switch (ExpressionParser.Default.Parse(expression))
+            switch (_parser.Parse(expression))
             {
                 case BuiltExpression built:
                     return render(built.Tree);
 
                 case ExpressionError error:
-                    return new PreformattedBlock(error.Message, Style.Error);
+                    return _errors.Render(error);
 
                 case var other:
                     throw new InvalidOperationException($"Unknown expression result: {other.GetType().Name}.");

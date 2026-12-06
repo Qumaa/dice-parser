@@ -1,19 +1,28 @@
-﻿using DiceRoll.Interactive;
+using DiceRoll.Interactive;
 
 namespace DiceRoll
 {
-    public sealed class DiceCommandStrings
+    /// <summary>Все строки интерфейса одного языка: общие и по командам.</summary>
+    public abstract class DiceCommandStrings
     {
-        public const string WIP = "This functionality is under development.";
+        public abstract AnalyzeCommandStrings Analyze { get; }
 
-        public readonly AnalyzeCommandStrings Analyze = new();
-        public readonly RollCommandStrings Roll = new();
-        public readonly AliasCommandStrings Alias = new();
-        public readonly ParseDebugCommandStrings ParseDebug = new();
-        public readonly InteractiveStrings Interactive = new();
+        public abstract RollCommandStrings Roll { get; }
 
-        public readonly string Description = "Start the interactive mode, or run one of the commands once";
-        public readonly string DiceExpressionName = "Dice expression";
-        public readonly string DiceExpressionDescription = "The expression to be evaluated";
+        public abstract AliasCommandStrings Alias { get; }
+
+        public abstract ParseDebugCommandStrings ParseDebug { get; }
+
+        public abstract InteractiveStrings Interactive { get; }
+
+        public abstract ExpressionStrings Expression { get; }
+
+        public abstract string Description { get; }
+
+        public abstract string DiceExpressionName { get; }
+
+        public abstract string DiceExpressionDescription { get; }
+
+        public abstract string UnderDevelopment { get; }
     }
 }

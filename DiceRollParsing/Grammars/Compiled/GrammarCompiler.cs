@@ -189,7 +189,7 @@ namespace DiceRoll.Parsing.Grammars
             pattern switch
             {
                 SequencePattern seq => seq.Items.Sum(Measure),
-                NoSpacePattern => 0,
+                JoinPattern => 0,
                 _ => 1
             };
 
@@ -245,7 +245,10 @@ namespace DiceRoll.Parsing.Grammars
             private readonly string _context;
             private readonly List<Symbol> _symbols = new();
             private readonly List<Join> _joins = new();
-            private bool _glue;
+
+            // the join before the next element: the default one unless a marker said otherwise
+            private Join _next = Join.Layout;
+            private string _marker = string.Empty;
 
             public SequenceWriter(GrammarCompiler compiler, string context)
             {
@@ -262,11 +265,12 @@ namespace DiceRoll.Parsing.Grammars
                             Write(item);
                         break;
 
-                    case NoSpacePattern:
+                    case JoinPattern join:
                         if (_symbols.Count == 0)
-                            _compiler._errors.Add($"NoSpace() at the start of a sequence in '{_context}'.");
+                            _compiler._errors.Add($"{join.Name}() at the start of a sequence in '{_context}'.");
 
-                        _glue = true;
+                        _next = join.Join;
+                        _marker = join.Name;
                         break;
 
                     case TerminalPattern terminal:
@@ -297,16 +301,17 @@ namespace DiceRoll.Parsing.Grammars
             public void WriteSymbol(Symbol symbol)
             {
                 if (_symbols.Count > 0)
-                    _joins.Add(_glue ? Join.Glued : Join.Layout);
+                    _joins.Add(_next);
 
-                _glue = false;
+                _next = Join.Layout;
+                _marker = string.Empty;
                 _symbols.Add(symbol);
             }
 
             public void Finish(ProductionFactory factory)
             {
-                if (_glue)
-                    _compiler._errors.Add($"NoSpace() at the end of a sequence in '{_context}'.");
+                if (_next != Join.Layout)
+                    _compiler._errors.Add($"{_marker}() at the end of a sequence in '{_context}'.");
 
                 _compiler.Add(factory(_compiler._productions.Count, _symbols.ToArray(), _joins.ToArray()));
             }

@@ -27,14 +27,15 @@ namespace DiceRoll.Parsing.Expressions
         private readonly List<NodeTypeName> _typeNames;
         private readonly List<OperatorDeclaration> _operators;
         private readonly List<BracketsDeclaration> _brackets;
+        private readonly List<string> _operands;
 
         public ExpressionLanguageBuilder() : this(new LanguageBuilder(), new HandlersTableBuilder(),
             new List<TypeDeclaration>(), new List<NodeTypeName>(), new List<OperatorDeclaration>(),
-            new List<BracketsDeclaration>()) { }
+            new List<BracketsDeclaration>(), new List<string>()) { }
 
         private ExpressionLanguageBuilder(LanguageBuilder language, HandlersTableBuilder handlers,
             List<TypeDeclaration> types, List<NodeTypeName> typeNames, List<OperatorDeclaration> operators,
-            List<BracketsDeclaration> brackets)
+            List<BracketsDeclaration> brackets, List<string> operands)
         {
             _language = language;
             _handlers = handlers;
@@ -42,13 +43,14 @@ namespace DiceRoll.Parsing.Expressions
             _typeNames = typeNames;
             _operators = operators;
             _brackets = brackets;
+            _operands = operands;
         }
 
         /// <summary>Независимая копия всех объявлений (объявления неизменяемы, копируются только списки).</summary>
         internal ExpressionLanguageBuilder Clone() =>
             new(_language.Clone(), _handlers.Clone(), new List<TypeDeclaration>(_types),
                 new List<NodeTypeName>(_typeNames), new List<OperatorDeclaration>(_operators),
-                new List<BracketsDeclaration>(_brackets));
+                new List<BracketsDeclaration>(_brackets), new List<string>(_operands));
 
         // types and names
 
@@ -90,7 +92,21 @@ namespace DiceRoll.Parsing.Expressions
         public ExpressionLanguageBuilder Operand<TResult>(string rule, Pattern pattern, Func<Substring, TResult> parse,
             string name = null, string[] into = null) where TResult : INode =>
             Declare(rule, Array.Empty<Type>(), typeof(TResult), _ => pattern,
-                parse is null ? null : Handler.Operand(x => parse(x)), name, into);
+                parse is null ? null : Handler.Operand(x => parse(x)), name, into).AsOperand(rule);
+
+        /// <summary>
+        /// Правило читается как одно значение, хотя собрано из частей и обработчиком: «2d6» — операнд, а не
+        /// «2», «d» и «6». Операнды из <see cref="Operand{TResult}"/> отмечены и так.
+        /// </summary>
+        public ExpressionLanguageBuilder AsOperand(string rule)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(rule);
+
+            if (!_operands.Contains(rule))
+                _operands.Add(rule);
+
+            return this;
+        }
 
         // operators built from symbols
 
@@ -278,7 +294,8 @@ namespace DiceRoll.Parsing.Expressions
             Language built = language.Build();
             HandlersTable table = handlers.Build(built.Grammar);
 
-            return new ExpressionLanguage(built, table, new ExpressionNames(built.Names, _typeNames.ToArray()), Clone());
+            return new ExpressionLanguage(built, table, new ExpressionNames(built.Names, _typeNames.ToArray()),
+                _operands.Distinct().ToArray(), Clone());
         }
 
         private void DeclareRule(LanguageBuilder language, HandlersTableBuilder handlers,

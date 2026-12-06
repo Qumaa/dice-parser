@@ -39,8 +39,14 @@ namespace DiceRoll.Parsing.Grammars
             _sets = new EarleySet[_length + 1];
         }
 
+        private NonTerminal _start;
+        private int _from;
+
         public SymbolForestNode Recognize(NonTerminal start, int from, int to)
         {
+            _start = start;
+            _from = from;
+
             Predict(GetSet(from), start);
 
             for (int position = from; position <= _length; position++)
@@ -58,6 +64,105 @@ namespace DiceRoll.Parsing.Grammars
                     return end;
 
             return -1;
+        }
+
+        /// <summary>
+        /// Терминалы, которые чего-то ждали в позициях с <paramref name="from"/> по <paramref name="to"/> включительно,
+        /// удачно или нет, и правила, которые их ждали.
+        /// </summary>
+        public IEnumerable<PendingScan> PendingScans(int from, int to)
+        {
+            for (int position = from; position <= to && position <= _length; position++)
+            {
+                if (_sets[position] is not { } set)
+                    continue;
+
+                foreach (Item item in set.Items)
+                    if (!item.IsComplete && item.Next is TerminalSymbol terminal)
+                        yield return new PendingScan(position, terminal, item.Production.Owner.DeclaredIn,
+                            EntryJoins(set, item));
+            }
+        }
+
+        /// <summary>
+        /// Ввод не дочитан, но его конец — законченное правило, которое ни одна начатая раньше конструкция не взяла
+        /// себе: оно здесь годится только как начало чего-то длиннее («5 + true» — true может лишь начать «true ? 1»).
+        /// </summary>
+        public bool TryFindDeadEnd(int to, out int start, out string rule)
+        {
+            start = -1;
+            rule = null;
+
+            foreach (SymbolForestNode node in _nodes.Values)
+                if (node.End == to && node.Start > _from && node.Symbol is RuleSymbol symbol &&
+                    (start < 0 || node.Start < start))
+                {
+                    start = node.Start;
+                    rule = symbol.Name;
+                }
+
+            if (start < 0)
+                return false;
+
+            int tail = start;
+
+            for (int position = to; position <= _length; position++)
+                if (_sets[position] is { } set && set.Items.Any(x => x.Origin < tail))
+                    return false;
+
+            return true;
+        }
+
+        /// <summary>Законченные правила из <paramref name="rules"/>: где и как распознан каждый участок.</summary>
+        public IEnumerable<RecognizedRule> Recognized(IReadOnlyCollection<string> rules) =>
+            _nodes.Values
+                .Where(x => x.Symbol is RuleSymbol rule && rules.Contains(rule.Name))
+                .Select(x => new RecognizedRule(x.Start, x.End - x.Start, ((RuleSymbol)x.Symbol).Name));
+
+        /// <summary>
+        /// Какими стыками можно попасть к следующему символу пункта: стык перед ним в продукции, а для первого
+        /// символа — стыки тех мест, откуда правило было предсказано.
+        /// </summary>
+        private IReadOnlyCollection<Join> EntryJoins(EarleySet set, Item item)
+        {
+            HashSet<Join> joins = new();
+            CollectEntryJoins(set, item, new HashSet<NonTerminal>(), joins);
+            return joins;
+        }
+
+        /// <summary>
+        /// Стык перед следующим символом пункта. Если предыдущий элемент ничего не прочёл (пропущенный Optional
+        /// в «-?3»), его стык ни к чему не относится — важен тот, что стоял перед ним.
+        /// </summary>
+        private void CollectEntryJoins(EarleySet set, Item item, HashSet<NonTerminal> visited, HashSet<Join> joins)
+        {
+            if (item.Dot is 0)
+            {
+                CollectOwnerJoins(set, item.Production.Owner, visited, joins);
+                return;
+            }
+
+            foreach (Link link in item.Links)
+                if (link.Child.End > link.Child.Start)
+                    joins.Add(item.Production.Joins[item.Dot - 1]);
+                else
+                    CollectEntryJoins(set, link.Previous, visited, joins);
+        }
+
+        /// <summary>Стыки мест, откуда правило было предсказано в этой позиции.</summary>
+        private void CollectOwnerJoins(EarleySet set, NonTerminal owner, HashSet<NonTerminal> visited, HashSet<Join> joins)
+        {
+            if (!visited.Add(owner))
+                return;
+
+            if (owner == _start && set.Position == _from)
+                joins.Add(Join.Beginning);
+
+            if (!set.Waiting.TryGetValue(owner, out List<Item> waiting))
+                return;
+
+            foreach (Item item in waiting)
+                CollectEntryJoins(set, item, visited, joins);
         }
 
         public int SkipLayout(int position)
@@ -213,5 +318,26 @@ namespace DiceRoll.Parsing.Grammars
 
         private EarleySet GetSet(int position) =>
             _sets[position] ??= new EarleySet(position);
+    }
+
+    /// <summary>Терминал, который ждали в позиции <see cref="Position"/>, и правило, которое его ждало.</summary>
+    internal sealed class PendingScan
+    {
+        public int Position { get; }
+
+        public TerminalSymbol Terminal { get; }
+
+        public string Rule { get; }
+
+        /// <summary>Стыки, которыми терминал присоединяется к тому, что перед ним.</summary>
+        public IReadOnlyCollection<Join> Joins { get; }
+
+        public PendingScan(int position, TerminalSymbol terminal, string rule, IReadOnlyCollection<Join> joins)
+        {
+            Position = position;
+            Terminal = terminal;
+            Rule = rule;
+            Joins = joins;
+        }
     }
 }

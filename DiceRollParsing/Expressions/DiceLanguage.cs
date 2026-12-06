@@ -15,6 +15,11 @@ namespace DiceRoll.Parsing.Expressions
     {
         public const string Start = "expr";
 
+        /// <summary>Литералы логических значений: так их пишут во вводе, так их и показывают в выводе.</summary>
+        public const string True = "true";
+
+        public const string False = "false";
+
         public static readonly ExpressionLanguage Default = Builder().Build();
 
         public static ExpressionLanguageBuilder Builder() =>
@@ -35,17 +40,19 @@ namespace DiceRoll.Parsing.Expressions
                 // operands
                 .Operand("uscalar", UnsignedInteger(),
                     static x => Node.Value.Constant(int.Parse(x.AsSpan())), "number")
-                .Operand("scalar", Sequence(Optional(Literal("-")), NoSpace(), Reference("uscalar")),
+                .Operand("scalar", Sequence(Optional(Literal("-")), ForceGlue(), Reference("uscalar")),
                     static x => Node.Value.Constant(int.Parse(x.AsSpan())), "number")
-                .Operand("boolean", Literal("true", "false"),
+                .Operand("boolean", Literal(True, False),
                     static x => Node.Value.Constant(bool.Parse(x.AsSpan())), "boolean")
 
                 // a die is both a number and a sequence (IComposite)
                 // todo: "d20" is built as Dice(20, 1) (a composite of one die) rather than Die(20), since a die is
                 //  both a number and a sequence in the grammar; the handler can't tell a substituted count from "1d20"
                 .Operator<INumeric, INumeric, IComposite>("die",
-                    Sequence(Optional(Reference("uscalar"), "1"), NoSpace(), Literal("d"), NoSpace(), Reference("uscalar")),
+                    Sequence(Optional(Reference("uscalar"), "1"), ForceGlue(), Literal("d"), ForceGlue(), Reference("uscalar")),
                     static (count, faces) => Node.Value.Dice(faces.Evaluate(), count.Evaluate()), "die")
+                // dice are one value, like a number: "2d6" is read and shown as a whole
+                .AsOperand("die")
                 .ListOperator<INumeric, INumericSequence>("sequence",
                     Sequence(Literal("["), SeparatedBy(Reference("int"), Literal(",")), Literal("]")),
                     static items => Node.Value.Sequence(items), "sequence")
@@ -114,7 +121,7 @@ namespace DiceRoll.Parsing.Expressions
                 .Returns(static t => t == "int" ? new[] { "int", "bool" } : new[] { t })
                 .PreferInOrder()
                 .CompleteAs(static t => Sequence(Reference("bool"), Literal("?"), Reference(t)))
-                .Name("when_true", "condition")
+                .Name("when_true", "if")
                 // both branches are of the same type, and so is the result
                 // todo: "a ? b ? 1 : 2" is ambiguous — the ':' may belong to either '?'; choosing "a ? (b ? 1 : 2)"
                 //  needs a relation that forbids when_true in the middle slot of when_true_false specifically
@@ -124,7 +131,7 @@ namespace DiceRoll.Parsing.Expressions
                 .Signature("seq", Handler.Ternary<IAssertion, INumericSequence, INumericSequence>(Node.Value.ConditionalSequence))
                 .PreferInOrder()
                 .CompleteAs(t => Sequence(Reference("bool"), Literal("?"), Reference(t), Literal(":"), Reference(t)))
-                .Name("when_true_false", "condition")
+                .Name("when_true_false", "if-else")
 
                 // levels
                 .Group("aggregates", "sum", "highest", "lowest", "highest_n", "lowest_n", "max", "min")

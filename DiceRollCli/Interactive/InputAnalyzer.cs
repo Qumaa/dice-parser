@@ -1,39 +1,86 @@
+using System;
 using System.Collections.Generic;
 using DiceRoll.Rendering;
 
 namespace DiceRoll.Interactive
 {
-    /// <summary>Что экран показывает о набираемой строке: её саму (с подсветкой) и панель под ней.</summary>
-    internal sealed class InputAnalysis
+    /// <summary>Чем можно дополнить ввод по Tab: заменить участок от <see cref="From"/> до курсора на <see cref="Text"/>.</summary>
+    internal sealed class Completion
     {
-        public IReadOnlyList<Span> Input { get; }
+        public int From { get; }
 
-        public Block Hints { get; }
+        public string Text { get; }
 
-        public InputAnalysis(IReadOnlyList<Span> input, Block hints)
+        public Completion(int from, string text)
         {
-            Input = input;
-            Hints = hints;
+            From = from;
+            Text = text;
         }
+
+        public override string ToString() =>
+            $"{Text} @{From}";
     }
 
     /// <summary>
-    /// Разбирает строку по мере набора. Сюда подключится подсветка ошибок и подсказки следующего токена из разбора
-    /// Эрли; пока строка не подсвечивается, а в панели — подсказка по клавишам.
+    /// Что экран показывает о набираемой строке: её саму (с подсветкой), панель над ней и чем её можно дополнить.
+    /// Панель видна, пока строка набирается: в ней только ошибки и предупреждения, подсказок по синтаксису там нет.
     /// </summary>
-    internal abstract class InputAnalyzer
+    internal abstract class InputAnalysis
     {
-        public abstract InputAnalysis Analyze(string input);
+        public IReadOnlyList<Span> Input { get; }
+
+        public IReadOnlyList<Completion> Completions { get; }
+
+        public abstract Block Panel { get; }
+
+        private protected InputAnalysis(IReadOnlyList<Span> input, IReadOnlyList<Completion> completions)
+        {
+            Input = input;
+            Completions = completions;
+        }
     }
 
-    internal sealed class PlainInputAnalyzer : InputAnalyzer
+    /// <summary>Строку можно выполнить; панель — предупреждение о ней (например, о неоднозначности) или пустая.</summary>
+    internal sealed class RunnableInput : InputAnalysis
     {
-        private readonly Block _hints;
+        public override Block Panel { get; }
 
-        public PlainInputAnalyzer(InteractiveStrings strings) =>
-            _hints = TextBlock.Of(strings.KeysHint, Style.Muted);
+        public RunnableInput(IReadOnlyList<Span> input, Block warning, IReadOnlyList<Completion> completions) :
+            base(input, completions) =>
+            Panel = warning;
 
-        public override InputAnalysis Analyze(string input) =>
-            new(new[] { Span.Plain(input) }, _hints);
+        public RunnableInput(IReadOnlyList<Span> input, IReadOnlyList<Completion> completions) :
+            this(input, EmptyBlock.Instance, completions) { }
+    }
+
+    /// <summary>
+    /// Строка пустая или не дописана: это ещё не ошибка, поэтому панель пуста. Почему её нельзя выполнить
+    /// и чем продолжить, объясняет <see cref="Explanation"/>, видимое после Enter.
+    /// </summary>
+    internal sealed class UnfinishedInput : InputAnalysis
+    {
+        public override Block Panel => EmptyBlock.Instance;
+
+        public Block Explanation { get; }
+
+        public UnfinishedInput(IReadOnlyList<Span> input, Block explanation, IReadOnlyList<Completion> completions) :
+            base(input, completions) =>
+            Explanation = explanation;
+    }
+
+    /// <summary>Строка с ошибкой: панель объясняет её сразу, вместе с тем, что подошло бы на её месте.</summary>
+    internal sealed class WrongInput : InputAnalysis
+    {
+        public override Block Panel { get; }
+
+        public WrongInput(IReadOnlyList<Span> input, Block error) :
+            base(input, Array.Empty<Completion>()) =>
+            Panel = error;
+    }
+
+    /// <summary>Разбирает строку по мере набора.</summary>
+    internal abstract class InputAnalyzer
+    {
+        public abstract InputAnalysis Analyze(string input, int cursor);
     }
 }

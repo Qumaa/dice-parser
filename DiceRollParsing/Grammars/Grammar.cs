@@ -65,6 +65,11 @@ namespace DiceRoll.Parsing.Grammars
 
             SymbolForestNode root = recognizer.Recognize(start, from, to);
 
+            // read up to the end, yet nothing started earlier can take its last part
+            if (root is null && recognizer.ExpectedPosition >= to &&
+                recognizer.TryFindDeadEnd(to, out int deadEnd, out string rule))
+                return new ErrorResult(input, new DeadEndError(input, start.Name, deadEnd, rule));
+
             if (root is null)
                 return new ErrorResult(input, new SyntaxError(
                     input,
@@ -82,6 +87,180 @@ namespace DiceRoll.Parsing.Grammars
                 1 => new DefiniteResult(input, trees[0]),
                 _ => new AmbiguousResult(input, trees)
             };
+        }
+
+        /// <summary>
+        /// Что может стоять в <paramref name="position"/>: токены, которые продолжают ввод до этой позиции
+        /// (текст после неё не учитывается), и продолжения слова, начатого перед ней. Отсортированы в порядке
+        /// объявления правил, которые их ждут.
+        /// </summary>
+        public IReadOnlyList<ExpectedToken> Expect(string input, int position, string start,
+            GrammarContext context = null)
+        {
+            ArgumentNullException.ThrowIfNull(input);
+            ArgumentOutOfRangeException.ThrowIfNegative(position);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(position, input.Length);
+
+            if (!_named.TryGetValue(start ?? string.Empty, out NonTerminal symbol))
+                throw new ArgumentException($"Unknown rule or group '{start}'.", nameof(start));
+
+            string prefix = input.Substring(0, position);
+            EarleyRecognizer recognizer = new(prefix, context);
+            recognizer.Recognize(symbol, recognizer.SkipLayout(0), prefix.Length);
+
+            // a word that is being typed may be the beginning of a longer token: "su" of "sum"
+            int wordStart = position;
+            while (wordStart > 0 && !char.IsWhiteSpace(prefix[wordStart - 1]))
+                wordStart--;
+
+            // every rule declares its own literals, so the same '?' of several rules is one token: by position and text
+            Dictionary<string, ExpectedTokenBuilder> found = new();
+
+            foreach (PendingScan scan in recognizer.PendingScans(wordStart, position))
+            {
+                Terminal terminal = scan.Terminal.Matcher;
+                IReadOnlyList<string> completions = terminal.Completions(prefix.Substring(scan.Position), context);
+
+                // before the cursor only a token that the typed text can still turn into
+                if (scan.Position < position && completions.Count is 0)
+                    continue;
+
+                // right after the text, without a space: only what its joins let touch it ("15d", not "15max")
+                if (scan.Position == position && position > 0 && !char.IsWhiteSpace(prefix[position - 1]))
+                {
+                    char before = prefix[position - 1];
+
+                    if (completions.Count > 0)
+                    {
+                        completions = completions.Where(x => scan.Joins.Any(join => join.CanTouch(before, x[0]))).ToArray();
+
+                        if (completions.Count is 0)
+                            continue;
+                    }
+                    else if (!scan.Joins.Any(join => terminal.MayTouch(join, before)))
+                    {
+                        continue;
+                    }
+                }
+
+                string key = $"{scan.Position}:{terminal.Description}";
+
+                if (!found.TryGetValue(key, out ExpectedTokenBuilder builder))
+                    found.Add(key, builder = new ExpectedTokenBuilder(scan));
+
+                builder.Want(scan.Rule, RuleOrder(scan.Rule), completions);
+            }
+
+            return found.Values.OrderBy(x => x.Order).Select(x => x.Build()).ToArray();
+        }
+
+        /// <summary>
+        /// Участки ввода, распознанные целиком как правила из <paramref name="rules"/> при разборе от
+        /// <paramref name="start"/>: самые длинные, не пересекающиеся. Годится и для недописанного ввода: всё,
+        /// что распознано до места ошибки.
+        /// </summary>
+        public IReadOnlyList<RecognizedRule> Recognize(string input, string start, IReadOnlyCollection<string> rules,
+            GrammarContext context = null)
+        {
+            ArgumentNullException.ThrowIfNull(input);
+            ArgumentNullException.ThrowIfNull(rules);
+
+            if (!_named.TryGetValue(start ?? string.Empty, out NonTerminal symbol))
+                throw new ArgumentException($"Unknown rule or group '{start}'.", nameof(start));
+
+            EarleyRecognizer recognizer = new(input, context);
+            recognizer.Recognize(symbol, recognizer.SkipLayout(0), input.Length);
+
+            List<RecognizedRule> chosen = new();
+
+            foreach (RecognizedRule rule in recognizer.Recognized(rules).OrderByDescending(x => x.Length).ThenBy(x => x.Start))
+                if (!chosen.Any(x => x.Start < rule.End && rule.Start < x.End))
+                    chosen.Add(rule);
+
+            return chosen.OrderBy(x => x.Start).ToArray();
+        }
+
+        /// <summary>
+        /// Участки ввода, которые читаются как терминалы грамматики: самый длинный терминал с каждой позиции.
+        /// Не требует, чтобы ввод разбирался, поэтому годится для подсветки недописанного или ошибочного ввода.
+        /// </summary>
+        public IReadOnlyList<LexicalToken> Scan(string input, GrammarContext context = null)
+        {
+            ArgumentNullException.ThrowIfNull(input);
+
+            Terminal[] terminals = NonTerminals
+                .SelectMany(x => x.Productions)
+                .SelectMany(x => x.Symbols)
+                .OfType<TerminalSymbol>()
+                .Select(x => x.Matcher)
+                .Distinct()
+                .ToArray();
+
+            List<LexicalToken> tokens = new();
+            int position = 0;
+
+            while (position < input.Length)
+            {
+                if (char.IsWhiteSpace(input[position]))
+                {
+                    position++;
+                    continue;
+                }
+
+                Substring remaining = new(input, position, input.Length - position);
+                LexicalToken longest = null;
+
+                foreach (Terminal terminal in terminals)
+                {
+                    int length = terminal.Match(in remaining, context);
+
+                    if (length > 0 && (longest is null || length > longest.Length))
+                        longest = new LexicalToken(position, length, terminal);
+                }
+
+                if (longest is null)
+                {
+                    position++;
+                    continue;
+                }
+
+                tokens.Add(longest);
+                position = longest.End;
+            }
+
+            return tokens;
+        }
+
+        private int RuleOrder(string rule) =>
+            _named.TryGetValue(rule, out NonTerminal symbol) ? symbol.Index : int.MaxValue;
+
+        /// <summary>Один ожидаемый токен (терминал в позиции) и все правила, которые его ждут.</summary>
+        private sealed class ExpectedTokenBuilder
+        {
+            private readonly PendingScan _scan;
+            private readonly List<string> _completions = new();
+            private readonly List<string> _wantedBy = new();
+
+            public int Order { get; private set; } = int.MaxValue;
+
+            public ExpectedTokenBuilder(PendingScan scan) =>
+                _scan = scan;
+
+            /// <summary>Ещё одно правило ждёт этот токен; написания, которые подходят ему, добавляются к прочим.</summary>
+            public void Want(string rule, int order, IEnumerable<string> completions)
+            {
+                if (!_wantedBy.Contains(rule))
+                    _wantedBy.Add(rule);
+
+                foreach (string completion in completions)
+                    if (!_completions.Contains(completion))
+                        _completions.Add(completion);
+
+                Order = Math.Min(Order, order);
+            }
+
+            public ExpectedToken Build() =>
+                new(_scan.Terminal.Matcher, _scan.Position, _completions.ToArray(), _wantedBy.ToArray());
         }
 
         /// <summary>Собирает прочтения без учёта отношений и находит в каждом первое нарушение.</summary>

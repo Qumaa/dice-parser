@@ -24,7 +24,7 @@ namespace DiceRoll
             _output = numeric.CachedEvaluation.ToString();
 
         void INodeVisitor.ForAssertion(IAssertion assertion) =>
-            _output = assertion.CachedEvaluation.ToString();
+            _output = BooleanLiterals.Of(assertion.CachedEvaluation);
 
         // a comparison reads as its result; "condition ? value" — as the value, or as the failed condition
         void INodeVisitor.ForOperation(IOperation operation) =>

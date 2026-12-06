@@ -7,7 +7,8 @@ namespace DiceRoll
     /// <summary>Команда roll в командной строке: собирает <see cref="RollRequest"/> из аргументов и опций.</summary>
     internal sealed class RollCommand : Command
     {
-        public RollCommand(RollCommandStrings strings, DiceExpressionArgument argument, BlockOutput output) :
+        public RollCommand(RollCommandStrings strings, DiceExpressionArgument argument, ExpressionInput input,
+            BlockOutput output) :
             base("roll", strings.Description)
         {
             Aliases.Add("r");
@@ -19,7 +20,7 @@ namespace DiceRoll
             TimesOption timesOption = new(strings);
             Add(timesOption);
 
-            RollHandler handler = new(strings);
+            RollHandler handler = new(strings, input);
 
             SetAction(result => output.Write(handler.Handle(new RollRequest(
                 result.GetValue(argument).ToArray(),

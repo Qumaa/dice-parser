@@ -56,7 +56,10 @@ namespace DiceRoll.Rendering
             [Style.Header] = "1",
             [Style.Muted] = "90",
             [Style.Value] = "36",
-            [Style.Error] = "91"
+            [Style.Error] = "91",
+            [Style.Keyword] = "33",
+            [Style.Command] = "1;32",
+            [Style.Option] = "35"
         });
 
         private readonly IReadOnlyDictionary<Style, string> _codes;

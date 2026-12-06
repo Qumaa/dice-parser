@@ -1,14 +1,21 @@
 namespace DiceRoll
 {
-    public sealed class ParseDebugCommandStrings
+    public abstract class ParseDebugCommandStrings
     {
-        public readonly string Description = "Parse the passed expression with the grammar engine and display the syntax tree";
-        public readonly string InputHeader = "Input";
-        public readonly string AmbiguousHeader = "Ambiguous input, possible readings";
-        public readonly string ReadingHeader = "Reading";
-        public readonly string Missing = "(missing)";
-        public readonly string Default = "(default)";
-        public readonly string List = "list";
-        public readonly string Sequence = "sequence";
+        public abstract string Description { get; }
+
+        public abstract string InputHeader { get; }
+
+        public abstract string AmbiguousHeader { get; }
+
+        public abstract string ReadingHeader { get; }
+
+        public abstract string Missing { get; }
+
+        public abstract string Default { get; }
+
+        public abstract string List { get; }
+
+        public abstract string Sequence { get; }
     }
 }

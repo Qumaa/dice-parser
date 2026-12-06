@@ -131,29 +131,84 @@ namespace DiceRoll.Parsing.Grammars
     /// <summary>Стык между соседними элементами последовательности.</summary>
     internal abstract class Join
     {
+        /// <summary>По умолчанию: пробелы допустимы, но два «словесных» символа не могут соприкасаться.</summary>
         public static readonly Join Layout = new LayoutJoin();
-        public static readonly Join Glued = new GluedJoin();
+
+        /// <summary><see cref="Pattern.ForceGlue"/>: вплотную.</summary>
+        public static readonly Join ForceGlue = new ForceGlueJoin();
+
+        /// <summary><see cref="Pattern.AllowGlue"/>: с пробелами или вплотную, даже два «словесных» символа.</summary>
+        public static readonly Join AllowGlue = new AllowGlueJoin();
+
+        /// <summary><see cref="Pattern.ForceSpace"/>: хотя бы один пробел.</summary>
+        public static readonly Join ForceSpace = new ForceSpaceJoin();
+
+        /// <summary>Не стык, а начало ввода: перед стартовым правилом ничего нет.</summary>
+        public static readonly Join Beginning = new BeginningJoin();
 
         /// <summary>Позиция, с которой начинается следующий элемент, или -1, если стык здесь невозможен.</summary>
         public abstract int Cross(EarleyRecognizer recognizer, int position);
 
-        /// <summary>Допустим любой whitespace, но два «словесных» символа не могут соприкасаться.</summary>
+        /// <summary>
+        /// Может ли следующий элемент, начинающийся с <paramref name="first"/>, стоять вплотную к
+        /// <paramref name="before"/>. Нужно в конце ввода, где следующего символа ещё нет и стык нельзя проверить.
+        /// </summary>
+        public abstract bool CanTouch(char before, char first);
+
+        private static bool IsWordChar(char c) =>
+            char.IsLetterOrDigit(c) || c == '_';
+
         private sealed class LayoutJoin : Join
         {
             public override int Cross(EarleyRecognizer recognizer, int position)
             {
                 int skipped = recognizer.SkipLayout(position);
 
-                // "letter" must not be read as "let" "ter": two word characters can only touch through NoSpace()
+                // "letter" must not be read as "let" "ter": two word characters can only touch through a glue
                 return skipped == position && recognizer.IsWordBoundaryViolated(position) ? -1 : skipped;
             }
+
+            public override bool CanTouch(char before, char first) =>
+                !(IsWordChar(before) && IsWordChar(first));
         }
 
-        /// <summary>Элементы идут вплотную.</summary>
-        private sealed class GluedJoin : Join
+        private sealed class ForceGlueJoin : Join
         {
             public override int Cross(EarleyRecognizer recognizer, int position) =>
                 position;
+
+            public override bool CanTouch(char before, char first) =>
+                true;
+        }
+
+        private sealed class AllowGlueJoin : Join
+        {
+            public override int Cross(EarleyRecognizer recognizer, int position) =>
+                recognizer.SkipLayout(position);
+
+            public override bool CanTouch(char before, char first) =>
+                true;
+        }
+
+        private sealed class ForceSpaceJoin : Join
+        {
+            public override int Cross(EarleyRecognizer recognizer, int position)
+            {
+                int skipped = recognizer.SkipLayout(position);
+                return skipped > position ? skipped : -1;
+            }
+
+            public override bool CanTouch(char before, char first) =>
+                false;
+        }
+
+        private sealed class BeginningJoin : Join
+        {
+            public override int Cross(EarleyRecognizer recognizer, int position) =>
+                throw new System.InvalidOperationException("The beginning of the input isn't crossed.");
+
+            public override bool CanTouch(char before, char first) =>
+                true;
         }
     }
 }

@@ -16,10 +16,9 @@ namespace DiceRoll
 
         private static void Validate(OptionResult result, RollCommandStrings strings, int maxTimes)
         {
-            if (result.Implicit)
+            // a value that isn't a number is reported by the parser itself; reading it here would throw
+            if (result.Implicit || result.Tokens.Count != 1 || !int.TryParse(result.Tokens[0].Value, out int times))
                 return;
-
-            int times = result.GetValueOrDefault<int>();
 
             if (times < 1 || times > maxTimes)
                 result.AddError(strings.TimesOutOfRange(times, maxTimes));

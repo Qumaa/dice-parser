@@ -7,7 +7,7 @@ namespace DiceRoll
 {
     public readonly struct Probability : IEquatable<Probability>, IComparable<Probability>, IComparable
     {
-        private const string _FORMAT = "P";
+        private const string _FORMAT = "P2";
         private const double _MACHINE_EPSILON = 2.220446049250313E-16d;
         private const double _CONSTRUCTOR_TOLERANCE = -8.326672684688674E-16d;
         public readonly double Value;

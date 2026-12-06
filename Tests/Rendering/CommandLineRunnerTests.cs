@@ -1,5 +1,6 @@
 namespace Tests.Rendering
 {
+    using DiceRoll.Localization;
     using DiceRoll.Rendering;
 
     [TestClass]
@@ -16,7 +17,7 @@ namespace Tests.Rendering
         private static List<Block> Run(string line)
         {
             CollectedOutput output = new();
-            new CommandLineRunner(new DiceCommand(new DiceCommandStrings(), output), output).Run(line);
+            new CommandLineRunner(new DiceCommand(EnglishLocale.Instance.Strings, output), output).Run(line);
             return output.Blocks;
         }
 
@@ -62,9 +63,20 @@ namespace Tests.Rendering
         [TestMethod]
         public void WrongExpressionIsAnErrorBlock()
         {
-            Block block = Run("roll 2d6 +").Single();
+            IReadOnlyList<Line> lines = Run("roll 2d6 +").Single().Layout(80);
 
-            CollectionAssert.AreEqual(new[] { Style.Error }, Styles(block, 80));
+            Assert.AreEqual("  2d6 +", lines[0].ToString());
+            Assert.AreEqual("The expression ends too early.", lines[1].ToString());
+            Assert.AreEqual(Style.Error, lines[1].Spans.Single().Style);
+            Assert.AreEqual("Expected:", lines[2].ToString());
+        }
+
+        [TestMethod]
+        public void ErrorOutputMarksTheWrongPart()
+        {
+            Line input = Run("roll 2d6 + * 3").Single().Layout(80)[0];
+
+            Assert.AreEqual("* 3", input.Spans.Single(x => x.Style == Style.Error).Text);
         }
 
         [TestMethod]
@@ -84,6 +96,36 @@ namespace Tests.Rendering
             Block block = Run("analyze --help").Single();
 
             Assert.IsTrue(Text(block, 200).Any(x => x.Contains("--max-width")));
+        }
+
+        [TestMethod]
+        public void BooleansAreGrammarLiterals()
+        {
+            CollectionAssert.AreEqual(new[] { "true" }, Text(Run("roll true").Single(), 80));
+            CollectionAssert.AreEqual(new[] { "false" }, Text(Run("roll not true").Single(), 80));
+
+            string[] analysis = Text(Run("analyze d6 > 3 -w 40").Single(), 40);
+            Assert.IsTrue(analysis.Any(x => x.Trim().StartsWith("true [") && x.Trim().EndsWith("] false")),
+                string.Join("\n", analysis));
+        }
+
+        [TestMethod]
+        public void EnglishLocaleFormatsNumbersWithDot()
+        {
+            System.Globalization.CultureInfo previous = System.Globalization.CultureInfo.CurrentCulture;
+
+            try
+            {
+                EnglishLocale.Instance.Apply();
+                string[] analysis = Text(Run("analyze 2d6 -w 60").Single(), 60);
+
+                Assert.IsTrue(analysis.Any(x => x.Contains("Deviation: 2.42")), string.Join("\n", analysis));
+            }
+            finally
+            {
+                System.Globalization.CultureInfo.CurrentCulture = previous;
+                System.Globalization.CultureInfo.CurrentUICulture = previous;
+            }
         }
 
         [TestMethod]
