@@ -26,6 +26,9 @@ namespace DiceRoll
         /// <summary>Участок не может стоять с этой стороны такого же оператора (ассоциативность).</summary>
         public abstract string CantNest(string text, string parent, string child);
 
+        /// <summary>Участок не может стоять на этом месте родителя: оно закрыто для таких узлов (Except).</summary>
+        public abstract string Excluded(string text, string parent, string child);
+
         public abstract string MissingHandler(string rule);
 
         public abstract string ArgumentType(string rule, string expected, string text, string actual);

@@ -126,6 +126,22 @@ namespace DiceRoll.Parsing.Grammars
         public static Pattern ForceSpace() =>
             JoinPattern.Spaced;
 
+        /// <summary>
+        /// Этот элемент правила, но без узлов из <paramref name="names"/> (правил или групп) прямо на его месте:
+        /// «bool ? X : Y», где X не может быть «bool ? X» без else. В скобках такой узел допустим — скобки
+        /// уже другой узел. Позиция берётся из места в паттерне, поэтому её не нужно считать вручную.
+        /// Только для элементов самого правила, не внутри Optional, Loop и вложенных Any.
+        /// </summary>
+        public Pattern Except(params string[] names)
+        {
+            ArgumentNullException.ThrowIfNull(names);
+
+            if (names.Length == 0 || names.Any(string.IsNullOrEmpty))
+                throw new ArgumentException("At least one non-empty name is required.", nameof(names));
+
+            return new ExceptPattern(this, names);
+        }
+
         private static Pattern[] Validate(Pattern[] patterns, string paramName)
         {
             ArgumentNullException.ThrowIfNull(patterns, paramName);
@@ -192,6 +208,19 @@ namespace DiceRoll.Parsing.Grammars
             Item = item;
             Separator = separator;
             Min = min;
+        }
+    }
+
+    /// <summary><see cref="Pattern.Except"/>: элемент, на месте которого не могут стоять узлы из <see cref="Names"/>.</summary>
+    internal sealed class ExceptPattern : Pattern
+    {
+        public readonly Pattern Inner;
+        public readonly string[] Names;
+
+        public ExceptPattern(Pattern inner, string[] names)
+        {
+            Inner = inner;
+            Names = names.ToArray();
         }
     }
 

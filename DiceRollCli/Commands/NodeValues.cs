@@ -125,7 +125,7 @@ namespace DiceRoll
         public static SequenceElement[] Of(IEnumerable<INode> sequence) =>
             sequence.Select(DescribeUnowned).ToArray();
 
-        /// <summary>Одна кость: Die или Composite из одной кости (так строится «d6»).</summary>
+        /// <summary>Одна кость: Die («d6») или Composite из одной кости («d6 : 1»).</summary>
         public static bool IsSingleDie(INode node, out Die die)
         {
             die = node switch

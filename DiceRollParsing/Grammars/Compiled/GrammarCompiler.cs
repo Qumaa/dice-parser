@@ -14,6 +14,7 @@ namespace DiceRoll.Parsing.Grammars
         private readonly List<Production> _productions = new();
         private readonly Dictionary<string, NonTerminal> _named = new();
         private readonly List<string> _errors = new();
+        private readonly List<ExcludedSlot> _exclusions = new();
         private int _terminalCount;
 
         private GrammarCompiler(GrammarDefinition definition) =>
@@ -36,7 +37,7 @@ namespace DiceRoll.Parsing.Grammars
             ValidateLoops();
 
             // relations only need names, so their errors are collected together with the structural ones
-            RelationTable relations = RelationTable.Build(_definition, _named, _nonTerminals, _errors);
+            RelationTable relations = RelationTable.Build(_definition, _named, _nonTerminals, _exclusions, _errors);
             ThrowIfErrors();
 
             Grammar grammar = new(_definition, _named, _nonTerminals, relations);
@@ -189,6 +190,7 @@ namespace DiceRoll.Parsing.Grammars
             pattern switch
             {
                 SequencePattern seq => seq.Items.Sum(Measure),
+                ExceptPattern except => Measure(except.Inner),
                 JoinPattern => 0,
                 _ => 1
             };
@@ -245,6 +247,7 @@ namespace DiceRoll.Parsing.Grammars
             private readonly string _context;
             private readonly List<Symbol> _symbols = new();
             private readonly List<Join> _joins = new();
+            private readonly List<PendingExclusion> _pendingExclusions = new();
 
             // the join before the next element: the default one unless a marker said otherwise
             private Join _next = Join.Layout;
@@ -288,6 +291,10 @@ namespace DiceRoll.Parsing.Grammars
                         WriteSymbol(_compiler.CompileChoice(choice.Alternatives, _context, "any"));
                         break;
 
+                    case ExceptPattern except:
+                        WriteExcept(except);
+                        break;
+
                     case OptionalPattern optional:
                         WriteSymbol(_compiler.CompileOptional(optional, _context));
                         break;
@@ -313,8 +320,63 @@ namespace DiceRoll.Parsing.Grammars
                 if (_next != Join.Layout)
                     _compiler._errors.Add($"{_marker}() at the end of a sequence in '{_context}'.");
 
-                _compiler.Add(factory(_compiler._productions.Count, _symbols.ToArray(), _joins.ToArray()));
+                Production production = _compiler.Add(factory(_compiler._productions.Count, _symbols.ToArray(), _joins.ToArray()));
+
+                if (_pendingExclusions.Count == 0)
+                    return;
+
+                // a helper (Optional, Loop, nested Any) has no node of its own, so its slots can't be checked
+                if (production is not RuleProduction rule)
+                {
+                    _compiler._errors.Add($"Except() in '{_context}' must be an element of the rule itself, " +
+                                          "not of an Optional, a Loop or a nested Any.");
+                    return;
+                }
+
+                foreach (PendingExclusion pending in _pendingExclusions)
+                    _compiler._exclusions.Add(new ExcludedSlot(rule, pending.Slot, pending.Names));
             }
+
+            private void WriteExcept(ExceptPattern except)
+            {
+                // the excluded names are rules, so only a slot that holds a rule node can exclude them
+                if (except.Inner is not (ReferencePattern or ChoicePattern))
+                {
+                    _compiler._errors.Add($"Except() in '{_context}' must wrap a Reference.");
+                    return;
+                }
+
+                Write(except.Inner);
+                _pendingExclusions.Add(new PendingExclusion(_symbols.Count - 1, except.Names));
+            }
+
+            /// <summary>Запрет на позиции продукции, которая ещё пишется.</summary>
+            private sealed class PendingExclusion
+            {
+                public readonly int Slot;
+                public readonly string[] Names;
+
+                public PendingExclusion(int slot, string[] names)
+                {
+                    Slot = slot;
+                    Names = names;
+                }
+            }
+        }
+    }
+
+    /// <summary>Из <see cref="Pattern.Except"/>: на позиции <see cref="Slot"/> продукции не могут стоять <see cref="Names"/>.</summary>
+    internal sealed class ExcludedSlot
+    {
+        public readonly RuleProduction Production;
+        public readonly int Slot;
+        public readonly string[] Names;
+
+        public ExcludedSlot(RuleProduction production, int slot, string[] names)
+        {
+            Production = production;
+            Slot = slot;
+            Names = names;
         }
     }
 }

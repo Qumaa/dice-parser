@@ -82,22 +82,23 @@ namespace DiceRoll.Parsing.Grammars
     /// <summary>Узел именованного правила. Дети соответствуют элементам его паттерна один к одному.</summary>
     public sealed class RuleNode : SyntaxNode
     {
-        private readonly RuleSymbol _rule;
-
-        public string Name => _rule.Name;
+        public string Name => Production.Owner.Name;
 
         /// <summary>Индекс правила для проверки отношений.</summary>
-        internal int RuleId => _rule.Index;
+        internal int RuleId => Production.Owner.Index;
 
-        internal RuleNode(RuleSymbol rule, in Substring text, SyntaxNode[] children) :
-            this(rule, in text, text.Start, text.Length, children, false) { }
+        /// <summary>Продукция, которой распознан узел: по ней проверяются запреты на позиции детей.</summary>
+        internal RuleProduction Production { get; }
 
-        private RuleNode(RuleSymbol rule, in Substring text, int position, int length, SyntaxNode[] children,
-            bool isSynthetic) : base(in text, position, length, children, isSynthetic) =>
-            _rule = rule;
+        internal RuleNode(RuleProduction production, in Substring text, SyntaxNode[] children) :
+            this(production, in text, text.Start, text.Length, children, false) { }
+
+        private RuleNode(RuleProduction production, in Substring text, int position, int length,
+            SyntaxNode[] children, bool isSynthetic) : base(in text, position, length, children, isSynthetic) =>
+            Production = production;
 
         internal override SyntaxNode AsSyntheticAt(int position) =>
-            new RuleNode(_rule, Text, position, 0, SyntheticChildrenAt(position), true);
+            new RuleNode(Production, Text, position, 0, SyntheticChildrenAt(position), true);
 
         internal override void Write(StringBuilder builder)
         {

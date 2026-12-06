@@ -26,6 +26,7 @@ namespace DiceRoll
             new(strings, new Dictionary<string, NodeDecorator>
             {
                 ["die"] = DieDecorator.Instance,
+                ["dice"] = DieDecorator.Instance,
                 ["sequence"] = SequenceDecorator.Instance,
                 ["times"] = SequenceDecorator.Instance,
                 ["range"] = SequenceDecorator.Instance,
@@ -89,8 +90,10 @@ namespace DiceRoll
         private PlotNode DecorateSequence(ISequence<INode> sequence, string line) =>
             new(line, SequenceElements.Of(sequence).Select(Decorate).ToArray());
 
+        // a variant ("times<colon>") is decorated as its rule ("times") unless it has its own decorator
         private NodeDecorator DecoratorOf(ExpressionNode node) =>
             _decorators.TryGetValue(node.Rule, out NodeDecorator decorator) ? decorator :
+            _decorators.TryGetValue(node.Rule.Split('<')[0], out decorator) ? decorator :
             node.IsOperand ? ValueDecorator.Instance :
             OperatorDecorator.Instance;
     }

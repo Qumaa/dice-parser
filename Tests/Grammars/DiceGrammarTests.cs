@@ -13,12 +13,12 @@ namespace Tests.Grammars
         [DataRow("15", "15")]
         [DataRow("true", "true")]
         [DataRow("FALSE", "FALSE")]
-        [DataRow("d8", "(die 1 8)")]
-        [DataRow("D8", "(die 1 8)")]
-        [DataRow("2d6", "(die 2 6)")]
+        [DataRow("d8", "(die 8)")]
+        [DataRow("D8", "(die 8)")]
+        [DataRow("2d6", "(dice 2 6)")]
         [DataRow("-4", "(scalar 4)")]
-        [DataRow("[1, 2d4, 3]", "(sequence {1 (die 2 4) 3})")]
-        [DataRow("[ d4 + 1 ]", "(sequence {(add (die 1 4) 1)})")]
+        [DataRow("[1, 2d4, 3]", "(sequence {1 (dice 2 4) 3})")]
+        [DataRow("[ d4 + 1 ]", "(sequence {(add (die 4) 1)})")]
         public void Operands(string input, string expected) =>
             Dice.Reads(input, "expr", expected);
 
@@ -47,21 +47,21 @@ namespace Tests.Grammars
             Dice.Fails(input, "expr");
 
         [DataTestMethod]
-        [DataRow("d4 + 1", "(add (die 1 4) 1)")]
-        [DataRow("d4 - 1", "(subtract (die 1 4) 1)")]
-        [DataRow("d4 * 3", "(multiply (die 1 4) 3)")]
-        [DataRow("d4 / 3", "(divide_down (die 1 4) 3)")]
-        [DataRow("d4 // 3", "(divide_up (die 1 4) 3)")]
+        [DataRow("d4 + 1", "(add (die 4) 1)")]
+        [DataRow("d4 - 1", "(subtract (die 4) 1)")]
+        [DataRow("d4 * 3", "(multiply (die 4) 3)")]
+        [DataRow("d4 / 3", "(divide_down (die 4) 3)")]
+        [DataRow("d4 // 3", "(divide_up (die 4) 3)")]
         [DataRow("- 1", "(negate 1)")]
-        [DataRow("- d4", "(negate (die 1 4))")]
-        [DataRow("d4 > 3", "(greater (die 1 4) 3)")]
-        [DataRow("d4 >= 3", "(greater_or_equal (die 1 4) 3)")]
-        [DataRow("d4 < 3", "(less (die 1 4) 3)")]
-        [DataRow("d4 <= 3", "(less_or_equal (die 1 4) 3)")]
-        [DataRow("d4 = 3", "(equal<int> (die 1 4) 3)")]
-        [DataRow("d4 == 3", "(equal<int> (die 1 4) 3)")]
-        [DataRow("d4 != 3", "(not_equal<int> (die 1 4) 3)")]
-        [DataRow("d4 =/= 3", "(not_equal<int> (die 1 4) 3)")]
+        [DataRow("- d4", "(negate (die 4))")]
+        [DataRow("d4 > 3", "(greater (die 4) 3)")]
+        [DataRow("d4 >= 3", "(greater_or_equal (die 4) 3)")]
+        [DataRow("d4 < 3", "(less (die 4) 3)")]
+        [DataRow("d4 <= 3", "(less_or_equal (die 4) 3)")]
+        [DataRow("d4 = 3", "(equal<int> (die 4) 3)")]
+        [DataRow("d4 == 3", "(equal<int> (die 4) 3)")]
+        [DataRow("d4 != 3", "(not_equal<int> (die 4) 3)")]
+        [DataRow("d4 =/= 3", "(not_equal<int> (die 4) 3)")]
         [DataRow("false = true", "(equal<bool> false true)")]
         [DataRow("false == true", "(equal<bool> false true)")]
         [DataRow("false != true", "(not_equal<bool> false true)")]
@@ -75,43 +75,43 @@ namespace Tests.Grammars
         [DataRow("! false", "(not false)")]
         [DataRow("!false", "(not false)")]
         [DataRow("not false", "(not false)")]
-        [DataRow("d20 >= 10 ? 5", "(when_true<int> (greater_or_equal (die 1 20) 10) 5)")]
+        [DataRow("d20 >= 10 ? 5", "(when_true<int> (greater_or_equal (die 20) 10) 5)")]
         public void SimpleOperators(string input, string expected) =>
             Dice.Reads(input, "expr", expected);
 
         [DataTestMethod]
-        [DataRow("d6 : 3", "(times (die 1 6) 3)")]
-        [DataRow("d6 times 3", "(times (die 1 6) 3)")]
+        [DataRow("d6:3", "(times<colon> (die 6) 3)")]
+        [DataRow("d6 times 3", "(times<word> (die 6) 3)")]
         [DataRow("1..6", "(range 1 6)")]
         [DataRow("1 .. 6", "(range 1 6)")]
         [DataRow("1 through 6", "(range 1 6)")]
         [DataRow("[1, 2, 3] s", "(sum (sequence {1 2 3}))")]
-        [DataRow("2d20 sum", "(sum (die 2 20))")]
-        [DataRow("2d20 summation", "(sum (die 2 20))")]
-        [DataRow("2d20 total", "(sum (die 2 20))")]
-        [DataRow("2d20 h", "(highest (die 2 20))")]
-        [DataRow("2d20 highest", "(highest (die 2 20))")]
-        [DataRow("2d20 l", "(lowest (die 2 20))")]
-        [DataRow("2d20 lowest", "(lowest (die 2 20))")]
-        [DataRow("(d6 : 3) total", "(sum (paren<seq> (times (die 1 6) 3)))")]
+        [DataRow("2d20 sum", "(sum (dice 2 20))")]
+        [DataRow("2d20 summation", "(sum (dice 2 20))")]
+        [DataRow("2d20 total", "(sum (dice 2 20))")]
+        [DataRow("2d20 h", "(highest (dice 2 20))")]
+        [DataRow("2d20 highest", "(highest (dice 2 20))")]
+        [DataRow("2d20 l", "(lowest (dice 2 20))")]
+        [DataRow("2d20 lowest", "(lowest (dice 2 20))")]
+        [DataRow("(d6:3) total", "(sum (paren<seq> (times<colon> (die 6) 3)))")]
         // sequence producers bind tighter than aggregates
-        [DataRow("d6 : 3 sum", "(sum (times (die 1 6) 3))")]
-        [DataRow("d6 : 2d6 sum", "(sum (times (die 1 6) (die 2 6)))")]
-        [DataRow("2d6 sum : 3", "(times (sum (die 2 6)) 3)")]
+        [DataRow("d6:3 sum", "(sum (times<colon> (die 6) 3))")]
+        [DataRow("d6:2d6 sum", "(sum (times<colon> (die 6) (dice 2 6)))")]
+        [DataRow("2d6 sum:3", "(times<colon> (sum (dice 2 6)) 3)")]
         [DataRow("1..3 highest", "(highest (range 1 3))")]
-        [DataRow("d6 : 3 highest 2", "(highest_n (times (die 1 6) 3) 2)")]
+        [DataRow("d6:3 highest 2", "(highest_n (times<colon> (die 6) 3) 2)")]
         public void SequenceOperators(string input, string expected) =>
             Dice.Reads(input, "expr", expected);
 
         /// <summary>todo из TokensTable: «4d6 highest 3» — перегрузка того же оператора с ещё одним аргументом.</summary>
         [DataTestMethod]
-        [DataRow("4d6 highest 3", "(highest_n (die 4 6) 3)")]
-        [DataRow("4d6 h 3", "(highest_n (die 4 6) 3)")]
-        [DataRow("4d6 lowest 3", "(lowest_n (die 4 6) 3)")]
-        [DataRow("4d6 l 1", "(lowest_n (die 4 6) 1)")]
-        [DataRow("4d6 highest 3 sum", "(sum (highest_n (die 4 6) 3))")]
-        [DataRow("4d6 highest + 1", "(add (highest (die 4 6)) 1)")]
-        [DataRow("4d6 highest 3 highest", "(highest (highest_n (die 4 6) 3))")]
+        [DataRow("4d6 highest 3", "(highest_n (dice 4 6) 3)")]
+        [DataRow("4d6 h 3", "(highest_n (dice 4 6) 3)")]
+        [DataRow("4d6 lowest 3", "(lowest_n (dice 4 6) 3)")]
+        [DataRow("4d6 l 1", "(lowest_n (dice 4 6) 1)")]
+        [DataRow("4d6 highest 3 sum", "(sum (highest_n (dice 4 6) 3))")]
+        [DataRow("4d6 highest + 1", "(add (highest (dice 4 6)) 1)")]
+        [DataRow("4d6 highest 3 highest", "(highest (highest_n (dice 4 6) 3))")]
         public void InfixAndPostfixOverloads(string input, string expected) =>
             Dice.Reads(input, "expr", expected);
 
@@ -119,9 +119,9 @@ namespace Tests.Grammars
         public void OverloadResultTypeIsChosenByContext()
         {
             // postfix highest produces a number, infix highest produces a sequence
-            Dice.Reads("4d6 highest", "int", "(highest (die 4 6))");
+            Dice.Reads("4d6 highest", "int", "(highest (dice 4 6))");
             Dice.Fails("4d6 highest", "seq");
-            Dice.Reads("4d6 highest 2", "seq", "(highest_n (die 4 6) 2)");
+            Dice.Reads("4d6 highest 2", "seq", "(highest_n (dice 4 6) 2)");
             Dice.Fails("4d6 highest 2", "int");
         }
 
@@ -141,26 +141,26 @@ namespace Tests.Grammars
         [DataRow("not true and false", "(and (not true) false)")]
         [DataRow("true or false and true", "(and (or true false) true)")]
         [DataRow("d20 + 2 >= 15 and d6 = 6 ? 2d6 + 3",
-            "(when_true<int> (and (greater_or_equal (add (die 1 20) 2) 15) (equal<int> (die 1 6) 6)) (add (die 2 6) 3))")]
+            "(when_true<int> (and (greater_or_equal (add (die 20) 2) 15) (equal<int> (die 6) 6)) (add (dice 2 6) 3))")]
         public void Precedence(string input, string expected) =>
             Dice.Reads(input, "expr", expected);
 
         [DataTestMethod]
         [DataRow("true ? 1 : 2", "(when_true_false<int> true 1 2)")]
-        [DataRow("d20 >= 10 ? 2d6 + 3 : 0", "(when_true_false<int> (greater_or_equal (die 1 20) 10) (add (die 2 6) 3) 0)")]
+        [DataRow("d20 >= 10 ? 2d6 + 3 : 0", "(when_true_false<int> (greater_or_equal (die 20) 10) (add (dice 2 6) 3) 0)")]
         [DataRow("true ? 1 : 2 + 3", "(when_true_false<int> true 1 (add 2 3))")]
         [DataRow("true ? false ? 1 : 2 : 3", "(when_true_false<int> true (when_true_false<int> false 1 2) 3)")]
         [DataRow("true ? 1 : false ? 2 : 3", "(when_true_false<int> true 1 (when_true_false<int> false 2 3))")]
-        [DataRow("(true ? 1 : 2) : 3", "(times (paren<int> (when_true_false<int> true 1 2)) 3)")]
+        [DataRow("(true ? 1 : 2):3", "(times<colon> (paren<int> (when_true_false<int> true 1 2)) 3)")]
         public void Ternary(string input, string expected) =>
             Dice.Reads(input, "expr", expected);
 
         [DataTestMethod]
         [DataRow("true ? false : true", "(when_true_false<bool> true false true)")]
-        [DataRow("true ? [1, 2] : 2d6 : 3", "(when_true_false<seq> true (sequence {1 2}) (times (die 2 6) 3))")]
-        [DataRow("d20 > 10 ? 1 < 2 : false and true", "(when_true_false<bool> (greater (die 1 20) 10) (less 1 2) (and false true))")]
+        [DataRow("true ? [1, 2] : 2d6:3", "(when_true_false<seq> true (sequence {1 2}) (times<colon> (dice 2 6) 3))")]
+        [DataRow("d20 > 10 ? 1 < 2 : false and true", "(when_true_false<bool> (greater (die 20) 10) (less 1 2) (and false true))")]
         // a die is both a number and a sequence: the int overload is listed first, so it's preferred
-        [DataRow("true ? d6 : 2d6", "(when_true_false<int> true (die 1 6) (die 2 6))")]
+        [DataRow("true ? d6 : 2d6", "(when_true_false<int> true (die 6) (dice 2 6))")]
         public void TernaryBranchesShareTheType(string input, string expected) =>
             Dice.Reads(input, "expr", expected);
 
@@ -183,7 +183,7 @@ namespace Tests.Grammars
         /// <summary>«condition ? value» без else для условий и последовательностей: false и пустая последовательность.</summary>
         [DataTestMethod]
         [DataRow("true ? false", "(when_true<bool> true false)")]
-        [DataRow("(d20 > 10 ? 4d6) highest", "(highest (paren<seq> (when_true<seq> (greater (die 1 20) 10) (die 4 6))))")]
+        [DataRow("(d20 > 10 ? 4d6) highest", "(highest (paren<seq> (when_true<seq> (greater (die 20) 10) (dice 4 6))))")]
         [DataRow("(true ? [1, 2]) sum", "(sum (paren<seq> (when_true<seq> true (sequence {1 2}))))")]
         // the ternary, not a repetition in the branch without a fallback
         [DataRow("true ? 1 : 2", "(when_true_false<int> true 1 2)")]
@@ -202,28 +202,53 @@ namespace Tests.Grammars
         [TestMethod]
         public void ConditionalIsBothNumberAndBool()
         {
-            Dice.Reads("(false ? d4) + 3", "expr", "(add (paren<int> (when_true<int> false (die 1 4))) 3)");
+            Dice.Reads("(false ? d4) + 3", "expr", "(add (paren<int> (when_true<int> false (die 4))) 3)");
             Dice.Reads("(d20 > 15 ? d8) and true", "expr",
-                "(and (paren<bool> (when_true<int> (greater (die 1 20) 15) (die 1 8))) true)");
-            Dice.Reads("d20 > 15 ? d8", "int", "(when_true<int> (greater (die 1 20) 15) (die 1 8))");
-            Dice.Reads("d20 > 15 ? d8", "bool", "(when_true<int> (greater (die 1 20) 15) (die 1 8))");
-            Dice.Reads("d20 > 15 ? d8", "expr", "(when_true<int> (greater (die 1 20) 15) (die 1 8))");
+                "(and (paren<bool> (when_true<int> (greater (die 20) 15) (die 8))) true)");
+            Dice.Reads("d20 > 15 ? d8", "int", "(when_true<int> (greater (die 20) 15) (die 8))");
+            Dice.Reads("d20 > 15 ? d8", "bool", "(when_true<int> (greater (die 20) 15) (die 8))");
+            Dice.Reads("d20 > 15 ? d8", "expr", "(when_true<int> (greater (die 20) 15) (die 8))");
         }
+
+        /// <summary>Первый ':' после '?' — его else: «a ? b ? 1 : 2» — это «a ? (b ? 1 : 2)».</summary>
+        [DataTestMethod]
+        [DataRow("true ? false ? 1 : 2", "(when_true<int> true (when_true_false<int> false 1 2))")]
+        [DataRow("true ? false ? true : false", "(when_true<bool> true (when_true_false<bool> false true false))")]
+        [DataRow("true ? false ? 1 : 2 : 3", "(when_true_false<int> true (when_true_false<int> false 1 2) 3)")]
+        [DataRow("true ? (false ? 1) : 2", "(when_true_false<int> true (paren<int> (when_true<int> false 1)) 2)")]
+        public void DanglingElseBelongsToTheNearestCondition(string input, string expected) =>
+            Dice.Reads(input, "expr", expected);
+
+        /// <summary>
+        /// ':' повтора пишется слитно, но и слитный ':' после значения условия — это else: повтор в ветке «то»
+        /// нужно взять в скобки. В ветке else и в словесной записи повтор не спорит с условием.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow("true?1:2", "(when_true_false<int> true 1 2)")]
+        [DataRow("true ? 1:2", "(when_true_false<int> true 1 2)")]
+        [DataRow("true ? (1:2)", "(when_true<int> true (paren<int> (times<colon> 1 2)))")]
+        [DataRow("true ? (1:2) : 3", "(when_true_false<int> true (paren<int> (times<colon> 1 2)) 3)")]
+        [DataRow("true ? 1 : 2:3", "(when_true_false<int> true 1 (times<colon> 2 3))")]
+        [DataRow("true ? d6 times 3", "(when_true<int> true (times<word> (die 6) 3))")]
+        [DataRow("true ? d6 times 3 : 1", "(when_true_false<int> true (times<word> (die 6) 3) 1)")]
+        public void ColonOfRepetitionInsideConditional(string input, string expected) =>
+            Dice.Reads(input, "expr", expected);
 
         [TestMethod]
-        public void TernaryWithDanglingElseIsAmbiguous()
+        public void RepetitionWithoutBracketsBeforeElseIsRejected()
         {
-            // "a ? b ? 1 : 2" — the ':' can belong to either '?', see the explanation in the chat
-            AmbiguousResult result = Dice.IsAmbiguous("true ? false ? 1 : 2", "expr");
+            RelationError error = Dice.FailsWith<RelationError>("true ? 1:2 : 3", "expr");
 
-            CollectionAssert.AreEquivalent(
-                new[]
-                {
-                    "(when_true<int> true (when_true_false<int> false 1 2))",
-                    "(when_true_false<int> true (when_true<int> false 1) 2)"
-                },
-                result.Trees.Select(x => x.ToString()).ToArray());
+            StringAssert.Contains(error.Message, "(Except(when_true, times<colon>))");
+            Dice.Fails("(true ? 1:2) and false", "expr");
         }
+
+        [DataTestMethod]
+        [DataRow("d6 : 3")]
+        [DataRow("d6: 3")]
+        [DataRow("d6 :3")]
+        public void ColonOfRepetitionIsGlued(string input) =>
+            Dice.Fails(input, "expr");
 
         [DataTestMethod]
         [DataRow("4\t*\n5 +  6", "(add (multiply 4 5) 6)")]
@@ -251,11 +276,11 @@ namespace Tests.Grammars
         [TestMethod]
         public void DieIsBothNumberAndSequence()
         {
-            Dice.Reads("2d6", "int", "(die 2 6)");
-            Dice.Reads("2d6", "seq", "(die 2 6)");
-            Dice.Reads("2d6", "expr", "(die 2 6)");
-            Dice.Reads("(2d6)", "expr", "(paren<int> (die 2 6))");
-            Dice.Reads("(2d6) highest", "expr", "(highest (paren<seq> (die 2 6)))");
+            Dice.Reads("2d6", "int", "(dice 2 6)");
+            Dice.Reads("2d6", "seq", "(dice 2 6)");
+            Dice.Reads("2d6", "expr", "(dice 2 6)");
+            Dice.Reads("(2d6)", "expr", "(paren<int> (dice 2 6))");
+            Dice.Reads("(2d6) highest", "expr", "(highest (paren<seq> (dice 2 6)))");
         }
 
         [TestMethod]

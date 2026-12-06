@@ -15,25 +15,30 @@ namespace DiceRoll.Parsing.Grammars
         private readonly Ordering _tighter;
         private readonly Ordering _prefer;
         private readonly Dictionary<(int Parent, int Child), List<AssociativityDeclaration>> _associativity;
+        private readonly Dictionary<ProductionSlot, SlotExclusion> _exclusions;
 
         private RelationTable(IReadOnlyList<NonTerminal> nonTerminals, Ordering tighter, Ordering prefer,
-            Dictionary<(int, int), List<AssociativityDeclaration>> associativity)
+            Dictionary<(int, int), List<AssociativityDeclaration>> associativity,
+            Dictionary<ProductionSlot, SlotExclusion> exclusions)
         {
             _nonTerminals = nonTerminals;
             _tighter = tighter;
             _prefer = prefer;
             _associativity = associativity;
+            _exclusions = exclusions;
         }
 
         /// <summary>Может ли дерево <paramref name="child"/> стоять в позиции <paramref name="slot"/> продукции.</summary>
         public bool IsAllowed(Production parent, int slot, SyntaxNode child) =>
-            parent.Owner is not RuleSymbol ||
+            parent is not RuleProduction production ||
             child is not RuleNode rule ||
-            !TryExplain(parent.Owner.Index, slot, parent.Length, rule, out _);
+            !TryExplain(production, slot, rule, out _);
 
         /// <summary>Почему <paramref name="child"/> не может стоять в позиции <paramref name="slot"/>; false — может.</summary>
-        public bool TryExplain(int parent, int slot, int slotCount, RuleNode child, out RelationViolation violation)
+        public bool TryExplain(RuleProduction production, int slot, RuleNode child, out RelationViolation violation)
         {
+            int parent = production.Owner.Index;
+            int slotCount = production.Length;
             int childId = child.RuleId;
             string parentName = _nonTerminals[parent].Name;
             string childName = _nonTerminals[childId].Name;
@@ -48,6 +53,13 @@ namespace DiceRoll.Parsing.Grammars
                 declarations.FirstOrDefault(x => x.Forbids(slot, slotCount)) is { } declaration)
             {
                 violation = new AssociativityViolation(parentName, childName, declaration);
+                return true;
+            }
+
+            if (_exclusions.TryGetValue(new ProductionSlot(production.Id, slot), out SlotExclusion exclusion) &&
+                exclusion.Rules.Contains(childId))
+            {
+                violation = new ExclusionViolation(parentName, childName, exclusion.Names);
                 return true;
             }
 
@@ -76,7 +88,7 @@ namespace DiceRoll.Parsing.Grammars
             _prefer.Has(preferred, other);
 
         public static RelationTable Build(GrammarDefinition definition, Dictionary<string, NonTerminal> named,
-            List<NonTerminal> nonTerminals, List<string> errors)
+            List<NonTerminal> nonTerminals, List<ExcludedSlot> excludedSlots, List<string> errors)
         {
             Expander expander = new(named, errors);
             string NameOf(int index) => nonTerminals[index].Name;
@@ -103,7 +115,60 @@ namespace DiceRoll.Parsing.Grammars
                 }
             }
 
-            return new RelationTable(nonTerminals, tighter, prefer, associativity);
+            Dictionary<ProductionSlot, SlotExclusion> exclusions = new();
+
+            foreach (ExcludedSlot excluded in excludedSlots)
+            {
+                ProductionSlot key = new(excluded.Production.Id, excluded.Slot);
+                HashSet<int> rules = excluded.Names
+                    .SelectMany(x => expander.TryExpand(x, out Dictionary<int, int> depths) ? depths.Keys : Enumerable.Empty<int>())
+                    .ToHashSet();
+
+                exclusions[key] = exclusions.TryGetValue(key, out SlotExclusion existing)
+                    ? existing.With(rules, excluded.Names)
+                    : new SlotExclusion(rules, excluded.Names);
+            }
+
+            return new RelationTable(nonTerminals, tighter, prefer, associativity, exclusions);
+        }
+
+        /// <summary>Позиция в конкретной продукции.</summary>
+        private readonly struct ProductionSlot : IEquatable<ProductionSlot>
+        {
+            private readonly int _production;
+            private readonly int _slot;
+
+            public ProductionSlot(int production, int slot)
+            {
+                _production = production;
+                _slot = slot;
+            }
+
+            public bool Equals(ProductionSlot other) =>
+                _production == other._production && _slot == other._slot;
+
+            public override bool Equals(object obj) =>
+                obj is ProductionSlot other && Equals(other);
+
+            public override int GetHashCode() =>
+                HashCode.Combine(_production, _slot);
+        }
+
+        /// <summary>Правила, которые не могут стоять на позиции, и имена, через которые их запретили.</summary>
+        private sealed class SlotExclusion
+        {
+            public IReadOnlySet<int> Rules { get; }
+
+            public IReadOnlyList<string> Names { get; }
+
+            public SlotExclusion(IEnumerable<int> rules, IEnumerable<string> names)
+            {
+                Rules = rules.ToHashSet();
+                Names = names.ToArray();
+            }
+
+            public SlotExclusion With(IEnumerable<int> rules, IEnumerable<string> names) =>
+                new(Rules.Concat(rules), Names.Concat(names).Distinct());
         }
 
         /// <summary>Раскрывает имя до конкретных правил с глубиной вложенности в группы.</summary>

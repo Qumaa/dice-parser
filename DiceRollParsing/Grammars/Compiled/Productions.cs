@@ -38,7 +38,7 @@ namespace DiceRoll.Parsing.Grammars
             base(id, owner, symbols, joins) { }
 
         public override SyntaxNode BuildTree(ForestReader reader, int start, int end, SyntaxNode[] children) =>
-            new RuleNode((RuleSymbol)Owner, reader.Slice(start, end), children);
+            new RuleNode(this, reader.Slice(start, end), children);
     }
 
     /// <summary>Прозрачная альтернатива: один ребёнок возвращается как есть, несколько — безымянной группой.</summary>

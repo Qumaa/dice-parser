@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using DiceRoll.FluentExtensions;
@@ -45,14 +46,14 @@ namespace DiceRoll.Parsing.Expressions
                 .Operand("boolean", Literal(True, False),
                     static x => Node.Value.Constant(bool.Parse(x.AsSpan())), "boolean")
 
-                // a die is both a number and a sequence (IComposite)
-                // todo: "d20" is built as Dice(20, 1) (a composite of one die) rather than Die(20), since a die is
-                //  both a number and a sequence in the grammar; the handler can't tell a substituted count from "1d20"
-                .Operator<INumeric, INumeric, IComposite>("die",
-                    Sequence(Optional(Reference("uscalar"), "1"), ForceGlue(), Literal("d"), ForceGlue(), Reference("uscalar")),
-                    static (count, faces) => Node.Value.Dice(faces.Evaluate(), count.Evaluate()), "die")
-                // dice are one value, like a number: "2d6" is read and shown as a whole
-                .AsOperand("die")
+                // one die is a number: "d20" and "1d20" offer no sequence operators
+                .Operand("die", Sequence(Optional(Literal("1"), "1"), ForceGlue(), Literal("d"), ForceGlue(), Reference("uscalar")),
+                    static x => Node.Value.Die(FacesOf(x)), "die")
+                // several dice are a number (their sum) and a sequence (IComposite); the count is at least 2, so
+                // "1d20" is only a die
+                .Operand("dice", Sequence(Regex("[1-9][0-9]+|[2-9]", "number of dice"), ForceGlue(), Literal("d"),
+                        ForceGlue(), Reference("uscalar")),
+                    static x => Node.Value.Dice(FacesOf(x), CountOf(x)), "dice")
                 .ListOperator<INumeric, INumericSequence>("sequence",
                     Sequence(Literal("["), SeparatedBy(Reference("int"), Literal(",")), Literal("]")),
                     static items => Node.Value.Sequence(items), "sequence")
@@ -77,8 +78,14 @@ namespace DiceRoll.Parsing.Expressions
                 .Postfix<INumeric, INumeric>("min", "min", static node => Node.Operator.Minimum(node))
                 
                 // sequence producers
-                .Infix<INumeric, INumeric, INumericSequence>("times", new[] { ":", "times" },
-                    static (left, right) => Node.Value.Sequence(left, right.Evaluate()), "repetition")
+                // like dice, a repetition is a number (the sum) and a sequence: "d6:3 + 1", "d6:3 highest"
+                // two spellings of one operator: ":" goes right next to its sides ("d6:3"), so that a ':' with spaces
+                //  is always the "else" of a conditional; the word goes with spaces ("d6 times 3")
+                .Operator<INumeric, INumeric, IComposite>("times<colon>",
+                    Sequence(Reference("int"), ForceGlue(), Literal(":"), ForceGlue(), Reference("int")), Repeat)
+                .Infix<INumeric, INumeric, IComposite>("times<word>", "times", Repeat)
+                .Group("times", "times<colon>", "times<word>")
+                .Name("times", "repetition")
                 // both bounds included: "1..6" is 1-6, "6..1" counts down
                 .Infix<INumeric, INumeric, INumericSequence>("range", new[] { "..", "through" },
                     static (left, right) => Node.Value.Range(left.Evaluate().Value, right.Evaluate().Value), "range")
@@ -120,17 +127,19 @@ namespace DiceRoll.Parsing.Expressions
                 .Signature("seq", Handler.Binary<IAssertion, INumericSequence>(Node.Value.ConditionalSequence))
                 .Returns(static t => t == "int" ? new[] { "int", "bool" } : new[] { t })
                 .PreferInOrder()
-                .CompleteAs(static t => Sequence(Reference("bool"), Literal("?"), Reference(t)))
+                // a ':' after the value belongs to this '?': "c ? 1:2" is "c ? 1 : 2", not "c ? (1:2)"
+                .CompleteAs(static t => Sequence(Reference("bool"), Literal("?"), Reference(t).Except("times<colon>")))
                 .Name("when_true", "if")
                 // both branches are of the same type, and so is the result
-                // todo: "a ? b ? 1 : 2" is ambiguous — the ':' may belong to either '?'; choosing "a ? (b ? 1 : 2)"
-                //  needs a relation that forbids when_true in the middle slot of when_true_false specifically
+                // the first ':' after '?' is its "else": "a ? b ? 1 : 2" is "a ? (b ? 1 : 2)", and "c ? 1:2 : 3" needs
+                //  brackets around the repetition, "c ? (1:2) : 3"
                 .Overloaded("when_true_false")
                 .Signature("int", Handler.Ternary<IAssertion, INumeric, INumeric>((condition, value, fallback) => Node.Value.Conditional(value, condition, fallback)))
                 .Signature("bool", Handler.Ternary<IAssertion, IAssertion, IAssertion>(Node.Value.ConditionalAssertion))
                 .Signature("seq", Handler.Ternary<IAssertion, INumericSequence, INumericSequence>(Node.Value.ConditionalSequence))
                 .PreferInOrder()
-                .CompleteAs(t => Sequence(Reference("bool"), Literal("?"), Reference(t), Literal(":"), Reference(t)))
+                .CompleteAs(static t => Sequence(Reference("bool"), Literal("?"),
+                    Reference(t).Except("when_true", "times<colon>"), Literal(":"), Reference(t)))
                 .Name("when_true_false", "if-else")
 
                 // levels
@@ -160,8 +169,21 @@ namespace DiceRoll.Parsing.Expressions
 
                 // same text, different readings
                 .Prefer("uscalar", "scalar")
-                // "c ? 1 : 2" is the ternary, not "c ? (1 : 2)" (a repetition in the branch without a fallback)
-                .Prefer("when_true_false", "when_true<seq>")
                 .Prefer("scalar", "negate");
+
+        /// <summary>Повтор: <paramref name="node"/> и его копии, <paramref name="times"/> штук.</summary>
+        private static IComposite Repeat(INumeric node, INumeric times) =>
+            Node.Value.Total(node, times.Evaluate());
+
+        /// <summary>Число граней из записи кости: всё после «d».</summary>
+        private static int FacesOf(Substring dice) =>
+            int.Parse(dice.AsSpan(DieLetterIn(dice) + 1));
+
+        /// <summary>Число костей из записи «XdN»: всё до «d».</summary>
+        private static int CountOf(Substring dice) =>
+            int.Parse(dice.AsSpan(0, DieLetterIn(dice)));
+
+        private static int DieLetterIn(Substring dice) =>
+            dice.IndexOf("d", StringComparison.OrdinalIgnoreCase);
     }
 }

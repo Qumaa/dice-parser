@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Linq;
+
 namespace DiceRoll.Parsing.Grammars
 {
     /// <summary>Почему узел не может стоять в этой позиции своего родителя.</summary>
@@ -45,6 +48,20 @@ namespace DiceRoll.Parsing.Grammars
         public override string Format(DisplayNames names) =>
             $"'{names.Of(Child)}' can't be the {_declaration.ForbiddenSide} element of '{names.Of(Parent)}' " +
             $"({_declaration.Format(names)})";
+    }
+
+    /// <summary>Узел стоит на месте, где его запрещает <see cref="Pattern.Except"/> в паттерне родителя.</summary>
+    public sealed class ExclusionViolation : RelationViolation
+    {
+        private readonly IReadOnlyList<string> _excluded;
+
+        internal ExclusionViolation(string parent, string child, IReadOnlyList<string> excluded) :
+            base(parent, child) =>
+            _excluded = excluded;
+
+        public override string Format(DisplayNames names) =>
+            $"'{names.Of(Child)}' can't stand in this place of '{names.Of(Parent)}' " +
+            $"(Except({string.Join(", ", _excluded.Select(names.Of))}))";
     }
 
     /// <summary>Откуда взялось «a над b»: объявлено напрямую или следует по транзитивности.</summary>

@@ -289,7 +289,7 @@ namespace DiceRoll.Parsing.Grammars
                 SyntaxNode child = node.Children[i];
 
                 if (node is RuleNode parent && child is RuleNode rule &&
-                    Relations.TryExplain(parent.RuleId, i, parent.Children.Count, rule, out RelationViolation reason))
+                    Relations.TryExplain(parent.Production, i, rule, out RelationViolation reason))
                 {
                     reading = new RejectedReading(tree, parent, child, reason);
                     return true;

@@ -147,9 +147,12 @@ namespace DiceRoll
             string parent = _vocabulary.NameOf(reading.Violation.Parent);
             string child = _vocabulary.NameOf(reading.Violation.Child);
 
-            return reading.Violation is AssociativityViolation
-                ? Strings.CantNest(text, parent, child)
-                : Strings.BindsTighter(text, parent, child);
+            return reading.Violation switch
+            {
+                AssociativityViolation => Strings.CantNest(text, parent, child),
+                ExclusionViolation => Strings.Excluded(text, parent, child),
+                _ => Strings.BindsTighter(text, parent, child)
+            };
         }
 
         private string DescribeBuild(BuildError error) =>

@@ -26,6 +26,9 @@ namespace DiceRoll.Localization
         public override string CantNest(string text, string parent, string child) =>
             $"'{text}' can't be here: {child} can't stand on this side of {parent}. Use parentheses.";
 
+        public override string Excluded(string text, string parent, string child) =>
+            $"'{text}' can't be here: {child} would be ambiguous in this place of {parent}. Use parentheses.";
+
         public override string MissingHandler(string rule) =>
             $"{rule} is recognized, but can't be evaluated yet.";
 
@@ -63,7 +66,8 @@ namespace DiceRoll.Localization
             ["uscalar"] = "a whole number",
             ["scalar"] = "a negative number: -3",
             ["boolean"] = "a condition that always passes or always fails",
-            ["die"] = "dice: d6 is one six-sided die, 3d6 is three of them",
+            ["die"] = "one die: d6 is a number from 1 to 6",
+            ["dice"] = "several dice, a sum and a sequence at once: 3d6",
             ["sequence"] = "a sequence of numbers: [1, 4, d6]",
             ["paren"] = "groups a part of the expression",
 
@@ -79,7 +83,7 @@ namespace DiceRoll.Localization
             ["min<int>"] = "the smallest possible value: 4d6 sum min is 4",
 
             // sequence producers
-            ["times"] = "rolls the left side N times separately: d6 : 3",
+            ["times"] = "rolls the left side N times separately, a sum and a sequence at once: d6:3",
             ["range"] = "every whole number between both sides, both included: 1..6",
 
             // unary

@@ -366,5 +366,53 @@ namespace Tests.Grammars
             Assert.AreEqual("d20", add[2].Text.ToString());
             Assert.AreEqual(7, add[2].Position);
         }
+
+        /// <summary>«if c then x else y» с висячим else: x не может быть «if» без else — else достаётся ближнему if.</summary>
+        private static GrammarBuilder IfElse(Pattern thenBranch) =>
+            new GrammarBuilder()
+                .Rule("bool", Literal("true", "false"))
+                .Rule("if", Sequence(Literal("if"), Reference("bool"), Literal("then"), Reference("value")))
+                .Rule("if_else", Sequence(Literal("if"), Reference("bool"), Literal("then"), thenBranch,
+                    Literal("else"), Reference("value")))
+                .Group("value", "bool", "conditional")
+                .Group("conditional", "if", "if_else");
+
+        [TestMethod]
+        public void ExceptForbidsRulesInItsSlot()
+        {
+            const string input = "if true then if false then true else false";
+
+            Assert.AreEqual(2, IfElse(Reference("value")).Build().IsAmbiguous(input, "value").Trees.Count);
+
+            Grammar grammar = IfElse(Reference("value").Except("if")).Build();
+
+            grammar.Reads(input, "value", "(if true (if_else false true false))");
+            // the forbidden rule is only excluded from its slot: the else branch takes it
+            grammar.Reads("if true then true else if false then true", "value", "(if_else true true (if false true))");
+        }
+
+        [TestMethod]
+        public void ExceptExpandsGroupsAndExplainsTheRejection()
+        {
+            Grammar grammar = IfElse(Reference("value").Except("conditional")).Build();
+
+            RelationError error = grammar.FailsWith<RelationError>(
+                "if true then if false then true else false else true", "value");
+
+            StringAssert.Contains(error.Message, "'if_else' can't stand in this place of 'if_else' (Except(conditional))");
+        }
+
+        [TestMethod]
+        public void ExceptChecksItsPlaceAndNames()
+        {
+            // inside a helper (Optional) there is no node of the rule to check
+            Assert.ThrowsException<GrammarException>(() =>
+                IfElse(Optional(Reference("value").Except("if"))).Build());
+            // a terminal can't hold a rule node
+            Assert.ThrowsException<GrammarException>(() =>
+                IfElse(Literal("x").Except("if")).Build());
+            Assert.ThrowsException<GrammarException>(() =>
+                IfElse(Reference("value").Except("nothing")).Build());
+        }
     }
 }
