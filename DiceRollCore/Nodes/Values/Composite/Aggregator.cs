@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -47,30 +46,5 @@ namespace DiceRoll
 
         protected override Outcome Result(Outcome state) =>
             state;
-    }
-
-    /// <summary>
-    /// Единственный элемент последовательности как число: так читается выбор одного значения
-    /// («2d20 highest» — это «2d20 highest 1»). Если элементов нет (условная ветвь без запасной), — 0, как у
-    /// условного числа без запасного узла.
-    /// </summary>
-    public sealed class OnlyElement : Aggregator<Outcome>
-    {
-        public override Outcome Initial => 0;
-
-        public override IEqualityComparer<Outcome> Comparer => Outcome.EqualityComparer;
-
-        public override Outcome Step(Outcome state, Outcome value) =>
-            value;
-
-        protected override Outcome Result(Outcome state) =>
-            state;
-
-        public override void Validate(INumericSequence source)
-        {
-            if (source.Count > 1)
-                throw new ArgumentException($"The sequence must have at most one element, but it has {source.Count}.",
-                    nameof(source));
-        }
     }
 }

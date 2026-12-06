@@ -86,7 +86,7 @@ namespace DiceRoll
             public static IComposite Total(INumeric numeric, int repetitionCount) =>
                 Composite<Total>(numeric, repetitionCount);
 
-            // selections: several values are a sequence, a single one is a number
+            // selections: the kept values as a sequence, and their sum as a number (IComposite)
 
             /// <summary>Наибольшие <paramref name="count"/> значений, от наибольшего: «4d6 highest 3».</summary>
             public static INumericSequence KeepHighest(INumericSequence source, int count) =>
@@ -96,9 +96,16 @@ namespace DiceRoll
             public static INumericSequence KeepLowest(INumericSequence source, int count) =>
                 new KeepLowest(source, count);
 
-            /// <summary>Наибольшее значение как число: «2d20 highest».</summary>
+            /// <summary>
+            /// Наибольшие <paramref name="count"/> значений: последовательность от наибольшего и их сумма как число,
+            /// «4d6 highest 3».
+            /// </summary>
+            public static IComposite Highest(INumericSequence source, int count) =>
+                Total(KeepHighest(source, count));
+
+            /// <summary>Наибольшее значение: «2d20 highest» — это «2d20 highest 1».</summary>
             public static IComposite Highest(INumericSequence source) =>
-                Composite<OnlyElement>(KeepHighest(source, 1));
+                Highest(source, 1);
             public static IComposite Highest(IEnumerable<INumeric> sourceNodes) =>
                 Highest(Sequence(sourceNodes));
             public static IComposite Highest(INumeric first, INumeric second, params INumeric[] sequence) =>
@@ -106,9 +113,16 @@ namespace DiceRoll
             public static IComposite Highest(INumeric numeric, int repetitionCount) =>
                 Highest(Sequence(numeric, repetitionCount));
 
-            /// <summary>Наименьшее значение как число: «2d20 lowest».</summary>
+            /// <summary>
+            /// Наименьшие <paramref name="count"/> значений: последовательность от наименьшего и их сумма как число,
+            /// «4d6 lowest 3».
+            /// </summary>
+            public static IComposite Lowest(INumericSequence source, int count) =>
+                Total(KeepLowest(source, count));
+
+            /// <summary>Наименьшее значение: «2d20 lowest» — это «2d20 lowest 1».</summary>
             public static IComposite Lowest(INumericSequence source) =>
-                Composite<OnlyElement>(KeepLowest(source, 1));
+                Lowest(source, 1);
             public static IComposite Lowest(IEnumerable<INumeric> sourceNodes) =>
                 Lowest(Sequence(sourceNodes));
             public static IComposite Lowest(INumeric first, INumeric second, params INumeric[] sequence) =>

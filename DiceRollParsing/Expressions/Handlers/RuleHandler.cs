@@ -133,6 +133,45 @@ namespace DiceRoll.Parsing.Expressions
         }
     }
 
+    /// <summary>
+    /// Повтор: первый аргумент строится заново столько раз, сколько дал второй, и обработчик получает все копии.
+    /// Каждая копия — свой узел ядра со своим поддеревом, поэтому её броски независимы и видны в итоговом дереве.
+    /// Аргументы узла — копии, а за ними количество.
+    /// </summary>
+    internal sealed class RepeatHandler<T, TCount> : FixedArityHandler where T : INode where TCount : INode
+    {
+        private readonly Func<TCount, int> _count;
+        private readonly Func<IReadOnlyList<T>, INode> _handler;
+
+        public override int Arity => 2;
+
+        public RepeatHandler(Func<TCount, int> count, Func<IReadOnlyList<T>, INode> handler)
+        {
+            _count = count;
+            _handler = handler;
+        }
+
+        public override ExpressionNode Handle(RuleNode node, TreeBuilder builder)
+        {
+            SyntaxNode[] arguments = builder.Arguments(node, Arity);
+
+            ExpressionNode count = builder.Build(arguments[1], node.Name);
+            TCount countValue = builder.Convert<TCount>(count, node);
+            int times = builder.Compute(node, () => _count(countValue));
+
+            if (times < 1)
+                throw builder.Fail(new HandlerFailureError(builder.Input, node, new ArgumentOutOfRangeException(
+                    nameof(times), times, "The number of repetitions must be at least 1.")));
+
+            ExpressionNode[] copies = Enumerable.Range(0, times)
+                .Select(_ => builder.Build(arguments[0], node.Name))
+                .ToArray();
+            T[] values = copies.Select(x => builder.Convert<T>(x, node)).ToArray();
+
+            return new ExpressionNode(builder.Invoke(node, () => _handler(values)), node, copies.Append(count).ToArray());
+        }
+    }
+
     /// <summary>Правило с единственным аргументом-списком (Loop / SeparatedBy): получает все элементы.</summary>
     internal sealed class ListHandler<T> : FixedArityHandler where T : INode
     {

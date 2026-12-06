@@ -162,6 +162,20 @@ namespace DiceRoll.Parsing.Expressions
             Declare(rule, new[] { typeof(T1), typeof(T2), typeof(T3) }, typeof(TResult), _ => pattern,
                 handler is null ? null : Handler.Ternary<T1, T2, T3>((a, b, c) => handler(a, b, c)), name, into);
 
+        /// <summary>
+        /// Повтор: первый аргумент паттерна строится заново столько раз, сколько дал второй
+        /// (<see cref="Handler.Repeat{T, TCount}"/>), так что у каждой копии свои броски и своё поддерево.
+        /// </summary>
+        public ExpressionLanguageBuilder Repetition<T, TCount, TResult>(string rule, Pattern pattern,
+            Func<TCount, int> count, Func<IReadOnlyList<T>, TResult> handler, string name = null, string[] into = null)
+            where T : INode where TCount : INode where TResult : INode
+        {
+            ArgumentNullException.ThrowIfNull(handler);
+
+            return Declare(rule, new[] { typeof(T), typeof(TCount) }, typeof(TResult), _ => pattern,
+                Handler.Repeat<T, TCount>(count, x => handler(x)), name, into);
+        }
+
         /// <summary>Правило с единственным аргументом-списком (Loop / SeparatedBy).</summary>
         public ExpressionLanguageBuilder ListOperator<TItem, TResult>(string rule, Pattern pattern,
             Func<IReadOnlyList<TItem>, TResult> handler, string name = null, string[] into = null)

@@ -56,21 +56,21 @@ namespace DiceRoll.Parsing.Expressions
         }
 
         /// <summary>Вызывает обработчик; исключение из него становится ошибкой с указанием на узел.</summary>
-        public INode Invoke(RuleNode node, Func<INode> handler)
-        {
-            INode result;
+        public INode Invoke(RuleNode node, Func<INode> handler) =>
+            Compute(node, handler) ?? throw Fail(new HandlerFailureError(Input, node,
+                new InvalidOperationException("the handler returned null")));
 
+        /// <summary>Вычисляет значение для обработчика (например, число повторов); исключение — ошибка на узле.</summary>
+        public TValue Compute<TValue>(RuleNode node, Func<TValue> compute)
+        {
             try
             {
-                result = handler();
+                return compute();
             }
             catch (Exception exception)
             {
                 throw Fail(new HandlerFailureError(Input, node, exception));
             }
-
-            return result ?? throw Fail(new HandlerFailureError(Input, node,
-                new InvalidOperationException("the handler returned null")));
         }
 
         public BuildFailedException Fail(BuildError error) =>

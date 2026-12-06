@@ -78,7 +78,7 @@ namespace DiceRoll
         }
     }
 
-    /// <summary>Элемент без своего узла, но с записью: «d6» для кости из 4d6, «d6» для клона из d6 : 3.</summary>
+    /// <summary>Элемент без своего узла, но с записью: «d6» для кости из 4d6.</summary>
     internal sealed class NotatedElement : SequenceElement
     {
         public string Notation { get; }
@@ -118,40 +118,16 @@ namespace DiceRoll
                     .Select(x => new ArgumentElement(owner.Arguments.First(a => ReferenceEquals(a.Node, x))))
                     .ToArray<SequenceElement>();
 
-            return nodes.Select(x => Describe(owner, x)).ToArray();
+            return Of(nodes);
         }
 
         /// <summary>Элементы последовательности без своего узла (например, элемента другой последовательности).</summary>
         public static SequenceElement[] Of(IEnumerable<INode> sequence) =>
             sequence.Select(DescribeUnowned).ToArray();
 
-        /// <summary>Одна кость: Die («d6») или Composite из одной кости («d6 : 1»).</summary>
-        public static bool IsSingleDie(INode node, out Die die)
-        {
-            die = node switch
-            {
-                Die d => d,
-                IComposite { Count: 1 } composite => composite[0] as Die,
-                _ => null
-            };
-
-            return die is not null;
-        }
-
-        private static SequenceElement Describe(ExpressionNode owner, INode element)
-        {
-            // d6 : 3: clones of the first argument
-            if (!IsSingleDie(element, out _) && owner.Arguments.Count > 0 &&
-                owner.Arguments[0].Node is not NumericConstant &&
-                owner.Arguments[0].Node.GetType() == element.GetType())
-                return new NotatedElement(element, owner.Arguments[0].Text.ToString());
-
-            return DescribeUnowned(element);
-        }
-
+        // 4d6: separate dice; 1..6: plain numbers
         private static SequenceElement DescribeUnowned(INode element) =>
-            // 4d6: separate dice; 1..6: plain numbers
-            IsSingleDie(element, out Die die)
+            element is Die die
                 ? new NotatedElement(element, $"d{die.Faces}")
                 : new ValueElement(element);
     }

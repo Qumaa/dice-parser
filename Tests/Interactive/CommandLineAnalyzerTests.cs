@@ -293,9 +293,9 @@ namespace Tests.Interactive
         [TestMethod]
         public void PrecedenceErrorIsRedFromTheMisplacedPart()
         {
-            InputAnalysis analysis = Analyze("roll 4d6 highest 3 + 2");
+            InputAnalysis analysis = Analyze("roll 1..3 + 1");
 
-            Assert.AreEqual(17, ErrorStart(analysis));
+            Assert.AreEqual(8, ErrorStart(analysis));
         }
 
         [TestMethod]

@@ -59,36 +59,46 @@ namespace DiceRoll.Parsing.Expressions
                     static items => Node.Value.Sequence(items), "sequence")
                 .Brackets("paren", "(", ")", "parentheses")
 
-                // aggregates
-                .Postfix<INumericSequence, INumeric>("sum", new[] { "s", "sum", "summation", "total" },
+                // aggregates: over a sequence the word may touch it, "2d20highest", "4d6h 3"; only on the left, and
+                //  only for a sequence: "d6max" and "4d6 h3" are not read
+                .Operator<INumericSequence, INumeric>("sum", PostfixOnSequence("s", "sum", "summation", "total"),
                     static nodes => Node.Value.Total(nodes), "sum")
-                .Postfix<INumericSequence, INumeric>("highest", new[] { "h", "highest" },
+                // a selection is a sequence of the kept values and a number, their sum: "4d6 highest 3 + 1",
+                //  "4d6 highest 3 lowest"; without N one value is kept
+                .Operator<INumericSequence, IComposite>("highest", PostfixOnSequence("h", "highest"),
                     static nodes => Node.Value.Highest(nodes), "highest")
-                .Postfix<INumericSequence, INumeric>("lowest", new[] { "l", "lowest" },
+                .Operator<INumericSequence, IComposite>("lowest", PostfixOnSequence("l", "lowest"),
                     static nodes => Node.Value.Lowest(nodes), "lowest")
-                // several values stay a sequence, sorted from the best: "4d6 highest 3" = [6, 5, 3]
-                .Infix<INumericSequence, INumeric, INumericSequence>("highest_n", new[] { "h", "highest" },
-                    static (nodes, count) => Node.Value.KeepHighest(nodes, count.Evaluate()), "highest N")
-                .Infix<INumericSequence, INumeric, INumericSequence>("lowest_n", new[] { "l", "lowest" },
-                    static (nodes, count) => Node.Value.KeepLowest(nodes, count.Evaluate()), "lowest N")
+                // the kept values are sorted from the best: "4d6 highest 3" = [6, 5, 3], 14
+                .Operator<INumericSequence, INumeric, IComposite>("highest_n", InfixOnSequence("h", "highest"),
+                    static (nodes, count) => Node.Value.Highest(nodes, count.Evaluate()), "highest N")
+                .Operator<INumericSequence, INumeric, IComposite>("lowest_n", InfixOnSequence("l", "lowest"),
+                    static (nodes, count) => Node.Value.Lowest(nodes, count.Evaluate()), "lowest N")
                 
-                .Postfix<INumericSequence, INumeric>("max", "max", static node => Node.Operator.MaximumOfElements(node), "max")
+                .Operator<INumericSequence, INumeric>("max", PostfixOnSequence("max"), static node => Node.Operator.MaximumOfElements(node), "max")
                 .Postfix<INumeric, INumeric>("max", "max", static node => Node.Operator.Maximum(node))
-                .Postfix<INumericSequence, INumeric>("min", "min", static node => Node.Operator.MinimumOfElements(node), "min")
+                .Operator<INumericSequence, INumeric>("min", PostfixOnSequence("min"), static node => Node.Operator.MinimumOfElements(node), "min")
                 .Postfix<INumeric, INumeric>("min", "min", static node => Node.Operator.Minimum(node))
                 
                 // sequence producers
                 // like dice, a repetition is a number (the sum) and a sequence: "d6:3 + 1", "d6:3 highest"
                 // two spellings of one operator: ":" goes right next to its sides ("d6:3"), so that a ':' with spaces
                 //  is always the "else" of a conditional; the word goes with spaces ("d6 times 3")
-                .Operator<INumeric, INumeric, IComposite>("times<colon>",
-                    Sequence(Reference("int"), ForceGlue(), Literal(":"), ForceGlue(), Reference("int")), Repeat)
-                .Infix<INumeric, INumeric, IComposite>("times<word>", "times", Repeat)
+                // each copy is built anew from the input, so it is rolled on its own and has its own subtree
+                .Repetition<INumeric, INumeric, IComposite>("times<colon>",
+                    Sequence(Reference("int"), ForceGlue(), Literal(":"), ForceGlue(), Reference("int")),
+                    static count => count.Evaluate(), static copies => Node.Value.Total(copies))
+                .Repetition<INumeric, INumeric, IComposite>("times<word>",
+                    Sequence(Reference("int"), Literal("times"), Reference("int")),
+                    static count => count.Evaluate(), static copies => Node.Value.Total(copies))
                 .Group("times", "times<colon>", "times<word>")
                 .Name("times", "repetition")
-                // both bounds included: "1..6" is 1-6, "6..1" counts down
-                .Infix<INumeric, INumeric, INumericSequence>("range", new[] { "..", "through" },
-                    static (left, right) => Node.Value.Range(left.Evaluate().Value, right.Evaluate().Value), "range")
+                // both bounds included: "1..6" is 1-6, "6..1" counts down; like ':', ".." goes right next to its sides
+                .Operator<INumeric, INumeric, INumericSequence>("range<dots>",
+                    Sequence(Reference("int"), ForceGlue(), Literal(".."), ForceGlue(), Reference("int")), Range)
+                .Infix<INumeric, INumeric, INumericSequence>("range<word>", "through", Range)
+                .Group("range", "range<dots>", "range<word>")
+                .Name("range", "range")
 
                 // unary
                 .Prefix<IAssertion, IAssertion>("not", new[] { "!", "not" }, static node => node.Not(), "negation")
@@ -171,9 +181,16 @@ namespace DiceRoll.Parsing.Expressions
                 .Prefer("uscalar", "scalar")
                 .Prefer("scalar", "negate");
 
-        /// <summary>Повтор: <paramref name="node"/> и его копии, <paramref name="times"/> штук.</summary>
-        private static IComposite Repeat(INumeric node, INumeric times) =>
-            Node.Value.Total(node, times.Evaluate());
+        /// <summary>Агрегат над последовательностью слева: слово может стоять вплотную к ней, «2d20highest».</summary>
+        private static Pattern PostfixOnSequence(params string[] symbols) =>
+            Sequence(Reference("seq"), AllowGlue(), Literal(symbols));
+
+        /// <summary>Агрегат с аргументом справа: вплотную можно только слева, «4d6highest 3».</summary>
+        private static Pattern InfixOnSequence(params string[] symbols) =>
+            Sequence(Reference("seq"), AllowGlue(), Literal(symbols), Reference("int"));
+
+        private static INumericSequence Range(INumeric from, INumeric to) =>
+            Node.Value.Range(from.Evaluate().Value, to.Evaluate().Value);
 
         /// <summary>Число граней из записи кости: всё после «d».</summary>
         private static int FacesOf(Substring dice) =>

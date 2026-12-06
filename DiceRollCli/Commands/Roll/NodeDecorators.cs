@@ -47,20 +47,38 @@ namespace DiceRoll
             node.Node is ISequence<INode> sequence ? plotter.Values.ListOf(sequence) : base.ShortValue(node, plotter);
     }
 
-    /// <summary>Кость: нотация и результат. «d6 = 4». Несколько костей выводятся как последовательность.</summary>
+    /// <summary>Кость: запись и результат. «d6 = 4».</summary>
     internal sealed class DieDecorator : NodeDecorator
     {
         public static readonly DieDecorator Instance = new();
 
         public override PlotNode Decorate(ExpressionNode node, ExpressionTreePlotter plotter) =>
-            SequenceElements.IsSingleDie(node.Node, out _)
-                ? new PlotNode($"{node.Text} = {plotter.Values.Of(node.Node)}")
-                : SequenceDecorator.Instance.Decorate(node, plotter);
+            new($"{node.Text} = {plotter.Values.Of(node.Node)}");
+    }
 
-        public override string ShortValue(ExpressionNode node, ExpressionTreePlotter plotter) =>
-            SequenceElements.IsSingleDie(node.Node, out _)
-                ? base.ShortValue(node, plotter)
-                : SequenceDecorator.Instance.ShortValue(node, plotter);
+    /// <summary>
+    /// Составное значение — число из элементов: сумма, запись и элементы, «12 (4d6 = [4, 5, 4, 4])»,
+    /// «11 (4d6 highest 3 = [6, 3, 2])». В строке родителя — только сумма: элементы разобраны в ветке.
+    /// Ветки — аргументы, из которых оно построено (источник выбора, копии повтора), а у костей — сами кости,
+    /// так что каждый бросок виден до листьев.
+    /// </summary>
+    internal sealed class CompositeDecorator : NodeDecorator
+    {
+        public static readonly CompositeDecorator Instance = new();
+
+        public override PlotNode Decorate(ExpressionNode node, ExpressionTreePlotter plotter)
+        {
+            if (node.Node is not IComposite composite)
+                return OperatorDecorator.Instance.Decorate(node, plotter);
+
+            string line = plotter.CompositeLine(composite, node.Text.ToString());
+
+            PlotNode[] branches = node.IsOperand
+                ? SequenceElements.Of(node, composite).Select(plotter.Decorate).ToArray()
+                : node.Arguments.Select(plotter.Decorate).ToArray();
+
+            return new PlotNode(line, branches);
+        }
     }
 
     /// <summary>

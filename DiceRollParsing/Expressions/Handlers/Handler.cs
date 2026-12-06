@@ -32,6 +32,16 @@ namespace DiceRoll.Parsing.Expressions
         public static Handler List<T>(Func<IReadOnlyList<T>, INode> handler) where T : INode =>
             new(new ListHandler<T>(handler ?? throw new ArgumentNullException(nameof(handler))));
 
+        /// <summary>
+        /// Правило «значение, количество»: значение строится заново <paramref name="count"/> раз, и
+        /// <paramref name="handler"/> получает все копии — независимые узлы со своими поддеревьями.
+        /// </summary>
+        public static Handler Repeat<T, TCount>(Func<TCount, int> count, Func<IReadOnlyList<T>, INode> handler)
+            where T : INode where TCount : INode =>
+            new(new RepeatHandler<T, TCount>(
+                count ?? throw new ArgumentNullException(nameof(count)),
+                handler ?? throw new ArgumentNullException(nameof(handler))));
+
         /// <summary>Правило с одним аргументом, которое ничего не строит само (например, скобки).</summary>
         public static readonly Handler PassThrough = new(PassThroughHandler.Instance);
     }

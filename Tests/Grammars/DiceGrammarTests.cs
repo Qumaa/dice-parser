@@ -82,9 +82,8 @@ namespace Tests.Grammars
         [DataTestMethod]
         [DataRow("d6:3", "(times<colon> (die 6) 3)")]
         [DataRow("d6 times 3", "(times<word> (die 6) 3)")]
-        [DataRow("1..6", "(range 1 6)")]
-        [DataRow("1 .. 6", "(range 1 6)")]
-        [DataRow("1 through 6", "(range 1 6)")]
+        [DataRow("1..6", "(range<dots> 1 6)")]
+        [DataRow("1 through 6", "(range<word> 1 6)")]
         [DataRow("[1, 2, 3] s", "(sum (sequence {1 2 3}))")]
         [DataRow("2d20 sum", "(sum (dice 2 20))")]
         [DataRow("2d20 summation", "(sum (dice 2 20))")]
@@ -98,7 +97,7 @@ namespace Tests.Grammars
         [DataRow("d6:3 sum", "(sum (times<colon> (die 6) 3))")]
         [DataRow("d6:2d6 sum", "(sum (times<colon> (die 6) (dice 2 6)))")]
         [DataRow("2d6 sum:3", "(times<colon> (sum (dice 2 6)) 3)")]
-        [DataRow("1..3 highest", "(highest (range 1 3))")]
+        [DataRow("1..3 highest", "(highest (range<dots> 1 3))")]
         [DataRow("d6:3 highest 2", "(highest_n (times<colon> (die 6) 3) 2)")]
         public void SequenceOperators(string input, string expected) =>
             Dice.Reads(input, "expr", expected);
@@ -118,11 +117,17 @@ namespace Tests.Grammars
         [TestMethod]
         public void OverloadResultTypeIsChosenByContext()
         {
-            // postfix highest produces a number, infix highest produces a sequence
+            // both forms of highest keep values, a sequence of them and their sum: a number and a sequence at once
             Dice.Reads("4d6 highest", "int", "(highest (dice 4 6))");
-            Dice.Fails("4d6 highest", "seq");
+            Dice.Reads("4d6 highest", "seq", "(highest (dice 4 6))");
             Dice.Reads("4d6 highest 2", "seq", "(highest_n (dice 4 6) 2)");
-            Dice.Fails("4d6 highest 2", "int");
+            Dice.Reads("4d6 highest 2", "int", "(highest_n (dice 4 6) 2)");
+            // the sum of the kept values: numeric operators take a selection without "sum"
+            Dice.Reads("4d6 highest 3 + 2", "expr", "(add (highest_n (dice 4 6) 3) 2)");
+            Dice.Reads("4d6 lowest 3 >= 10", "expr", "(greater_or_equal (lowest_n (dice 4 6) 3) 10)");
+            // a single die is a number only: nothing to select from
+            Dice.Fails("d20 highest", "expr");
+            Dice.Fails("1d20 lowest 1", "expr");
         }
 
         [DataTestMethod]
@@ -269,8 +274,39 @@ namespace Tests.Grammars
         [DataTestMethod]
         [DataRow("trueandfalse")]
         [DataRow("nottrue")]
-        [DataRow("2d20highest")]
         public void WordsMustBeSeparated(string input) =>
+            Dice.Fails(input, "expr");
+
+        /// <summary>Агрегат может стоять вплотную к последовательности слева — и только к ней, и только слева.</summary>
+        [DataTestMethod]
+        [DataRow("2d20highest", "(highest (dice 2 20))")]
+        [DataRow("2d20h", "(highest (dice 2 20))")]
+        [DataRow("4d6highest 3", "(highest_n (dice 4 6) 3)")]
+        [DataRow("4d6l 1", "(lowest_n (dice 4 6) 1)")]
+        [DataRow("4d6sum", "(sum (dice 4 6))")]
+        [DataRow("4d6max", "(max<seq> (dice 4 6))")]
+        [DataRow("1..6min", "(min<seq> (range<dots> 1 6))")]
+        [DataRow("[1, 2]total", "(sum (sequence {1 2}))")]
+        [DataRow("d6:3highest 2", "(highest_n (times<colon> (die 6) 3) 2)")]
+        [DataRow("4d6highest 3lowest", "(lowest (highest_n (dice 4 6) 3))")]
+        public void AggregatorMayTouchTheSequence(string input, string expected) =>
+            Dice.Reads(input, "expr", expected);
+
+        [DataTestMethod]
+        [DataRow("4d6 highest3")]
+        [DataRow("4d6h3")]
+        // a single die is a number: max<int> takes no glue
+        [DataRow("d6max")]
+        [DataRow("4d6 sum max5")]
+        public void AggregatorGlueIsOnlyOnTheLeftOfASequence(string input) =>
+            Dice.Fails(input, "expr");
+
+        [DataTestMethod]
+        [DataRow("1 .. 6")]
+        [DataRow("1.. 6")]
+        [DataRow("1 ..6")]
+        [DataRow("1through6")]
+        public void RangeDotsAreGluedAndTheWordIsSpaced(string input) =>
             Dice.Fails(input, "expr");
 
         [TestMethod]
@@ -314,10 +350,10 @@ namespace Tests.Grammars
             RelationError error = Dice.FailsWith<RelationError>("1 + 1..6", "expr");
             RejectedReading reading = error.Readings.Single();
 
-            Assert.AreEqual("(range (add 1 1) 6)", reading.Tree.ToString());
-            Assert.AreEqual("range", reading.Parent.Name);
+            Assert.AreEqual("(range<dots> (add 1 1) 6)", reading.Tree.ToString());
+            Assert.AreEqual("range<dots>", reading.Parent.Name);
             Assert.AreEqual("1 + 1", reading.Child.Text.ToString());
-            StringAssert.Contains(reading.Reason, "'range' binds tighter than 'add'");
+            StringAssert.Contains(reading.Reason, "'range<dots>' binds tighter than 'add'");
             StringAssert.Contains(error.Message,
                 "    1 + 1..6" + Environment.NewLine +
                 "    ^^^^^");
