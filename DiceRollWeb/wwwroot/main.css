@@ -15,8 +15,8 @@ body {
 #terminal {
     flex: 1;
     min-height: 0;
-    /* vertical swipes stay possible for the browser's pull-to-refresh; main.js takes the rest for the history */
-    touch-action: pan-y;
+    /* swipes are all the page's: the history's scrolling and its own pull-to-refresh (main.js) */
+    touch-action: none;
 }
 
 #error {
@@ -38,6 +38,22 @@ body {
 
 #error[hidden] {
     display: none;
+}
+
+/* pull-to-refresh: slides down with the finger (main.js sets the offset and the opacity) */
+#refresh {
+    position: fixed;
+    top: 0;
+    left: 50%;
+    z-index: 5;
+    padding: 8px 14px;
+    border-radius: 18px;
+    background: #2a2a2a;
+    color: #cccccc;
+    font: 14px "Cascadia Mono", Consolas, monospace;
+    opacity: 0;
+    transform: translate(-50%, -100%);
+    pointer-events: none;
 }
 
 /* invisible: its text and cursor are drawn in the terminal; 16px keeps iOS from zooming in on focus */

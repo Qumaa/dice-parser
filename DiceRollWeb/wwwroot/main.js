@@ -90,34 +90,57 @@ terminal.attachCustomWheelEventHandler(event => {
 });
 
 // A finger going up pulls the text up, as a wheel turned down does. Captured before xterm.js sees the move.
-// The first move decides whose the swipe is: pulling down with the history already at its top is the browser's
-// (pull-to-refresh), anything else scrolls the history. The browser takes a swipe only if its first move isn't
-// cancelled, so the choice holds until the finger is lifted.
-const TouchOwner = { Undecided: 'undecided', History: 'history', Browser: 'browser' };
+// The page keeps every swipe: a browser that may take one over cancels it midway. So pull-to-refresh is the page's
+// own too: pulling down further once the history is at its top pulls a reload indicator out, and letting go past
+// the threshold reloads.
+const refresh = document.getElementById('refresh');
+const refreshDistance = 80;
 let touchY = 0;
-let touchOwner = TouchOwner.Undecided;
+let pulled = 0;
+
+function showPull() {
+    const progress = Math.min(pulled / refreshDistance, 1);
+
+    refresh.textContent = pulled >= refreshDistance ? '↻ Release to reload' : '↓ Pull to reload';
+    refresh.style.opacity = String(progress);
+    refresh.style.transform = `translate(-50%, ${progress * 150 - 100}%)`;
+}
+
+function endPull() {
+    if (pulled >= refreshDistance)
+        location.reload();
+
+    pulled = 0;
+    showPull();
+}
 
 terminal.element.addEventListener('touchstart', event => {
     touchY = event.touches[0].clientY;
-    touchOwner = TouchOwner.Undecided;
 }, { capture: true, passive: true });
 
 terminal.element.addEventListener('touchmove', event => {
     event.stopPropagation();
+    event.preventDefault();
 
     const y = event.touches[0].clientY;
-    const rows = (touchY - y) / rowHeight();
-
-    if (touchOwner === TouchOwner.Undecided)
-        touchOwner = rows < 0 && app.HistoryAtTop() ? TouchOwner.Browser : TouchOwner.History;
-
-    if (touchOwner === TouchOwner.Browser)
-        return;
-
-    event.preventDefault();
-    scroll(rows);
+    const down = y - touchY;
     touchY = y;
+
+    // a pull in progress goes on, or back, before the history scrolls again
+    if (pulled > 0 || (down > 0 && app.HistoryAtTop())) {
+        pulled = Math.max(0, pulled + down);
+        showPull();
+        return;
+    }
+
+    scroll(-down / rowHeight());
 }, { capture: true, passive: false });
+
+terminal.element.addEventListener('touchend', endPull, { capture: true, passive: true });
+terminal.element.addEventListener('touchcancel', () => {
+    pulled = 0;
+    showPull();
+}, { capture: true, passive: true });
 
 terminal.onData(text => draw(app.Type(text, terminal.cols, terminal.rows)));
 terminal.onResize(({ cols, rows }) => draw(app.Resize(cols, rows)));
