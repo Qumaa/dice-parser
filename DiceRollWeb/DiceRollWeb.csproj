@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+
+    <PropertyGroup>
+        <TargetFramework>net8.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+        <Nullable>disable</Nullable>
+        <!-- [JSExport] generates interop code that needs it -->
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <!-- the CLI is an executable of its own: here it is only a library with the interactive mode -->
+        <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+        <!-- the interface is English only: System.CommandLine's translations are not downloaded -->
+        <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\DiceRollCli\DiceRollCli.csproj" />
+    </ItemGroup>
+
+</Project>
