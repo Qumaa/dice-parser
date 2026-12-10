@@ -60,31 +60,63 @@ terminal.attachCustomKeyEventHandler(event => {
     return false;
 });
 
-// The wheel scrolls the history. Left to xterm.js, it would send arrow sequences that arrive as typed text.
-// A touchpad reports small steps in pixels: they add up until they make whole rows.
-let wheelRows = 0;
+// The wheel and swipes scroll the history. Left to xterm.js, they would send arrow sequences, which are history
+// navigation. A touchpad or a finger moves a few pixels at a time: they add up until they make whole rows.
+// Positive is the way of the wheel turned down: to the older output.
+let scrolledRows = 0;
+
+const rowHeight = () => terminal.element.clientHeight / terminal.rows;
+
+function scroll(rows) {
+    scrolledRows += rows;
+
+    const whole = Math.trunc(scrolledRows);
+    scrolledRows -= whole;
+
+    if (whole > 0)
+        draw(app.ScrollDown(whole, terminal.cols, terminal.rows));
+    else if (whole < 0)
+        draw(app.ScrollUp(-whole, terminal.cols, terminal.rows));
+}
 
 terminal.attachCustomWheelEventHandler(event => {
     event.preventDefault();
 
-    const rowHeight = terminal.element.clientHeight / terminal.rows;
-    wheelRows += event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY
+    scroll(event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY
         : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? event.deltaY * terminal.rows
-        : event.deltaY / rowHeight;
-
-    const rows = Math.trunc(wheelRows);
-    wheelRows -= rows;
-
-    if (rows > 0)
-        draw(app.ScrollDown(rows, terminal.cols, terminal.rows));
-    else if (rows < 0)
-        draw(app.ScrollUp(-rows, terminal.cols, terminal.rows));
+        : event.deltaY / rowHeight());
 
     return false;
 });
 
+// A finger going up pulls the text up, as a wheel turned down does. Captured before xterm.js sees the move.
+let touchY = 0;
+
+terminal.element.addEventListener('touchstart', event => {
+    touchY = event.touches[0].clientY;
+}, { capture: true, passive: true });
+
+terminal.element.addEventListener('touchmove', event => {
+    event.stopPropagation();
+    event.preventDefault();
+
+    const y = event.touches[0].clientY;
+    scroll((touchY - y) / rowHeight());
+    touchY = y;
+}, { capture: true, passive: false });
+
+// Buttons for the keys a phone keyboard lacks. Pressed without taking the focus, so the keyboard stays open.
+for (const button of document.querySelectorAll('#keys button')) {
+    button.addEventListener('pointerdown', event => {
+        event.preventDefault();
+        draw(app.Press(Number(button.dataset.key), 0, false, false, false, terminal.cols, terminal.rows));
+    });
+}
+
 terminal.onData(text => draw(app.Type(text, terminal.cols, terminal.rows)));
 terminal.onResize(({ cols, rows }) => draw(app.Resize(cols, rows)));
-window.addEventListener('resize', () => fit.fit());
+
+// the terminal's box changes with the window and, on a phone, with the on-screen keyboard
+new ResizeObserver(() => fit.fit()).observe(document.getElementById('terminal'));
 
 terminal.focus();
