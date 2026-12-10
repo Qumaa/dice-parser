@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -78,10 +79,14 @@ namespace DiceRoll.Interactive
             Cursor = from + text.Length;
         }
 
-        public void Replace(string text)
+        public void Replace(string text) =>
+            Replace(text, text.Length);
+
+        /// <summary>Вся строка и курсор в ней, например из поля ввода, которое редактирует сама система.</summary>
+        public void Replace(string text, int cursor)
         {
             _text.Clear().Append(text);
-            Cursor = text.Length;
+            Cursor = Math.Clamp(cursor, 0, text.Length);
         }
 
         public void Clear() =>

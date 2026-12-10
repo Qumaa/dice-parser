@@ -48,6 +48,24 @@ namespace DiceRoll.Web
             return _session.Draw(new ScreenSize(columns, rows));
         }
 
+        /// <summary>Строка и курсор из поля ввода телефона: его редактирует сама экранная клавиатура.</summary>
+        [JSExport]
+        public static string Edit(string input, int cursor, int columns, int rows)
+        {
+            _session.Edit(input, cursor);
+
+            return _session.Draw(new ScreenSize(columns, rows));
+        }
+
+        /// <summary>Набираемая строка: чтобы поле ввода телефона повторило её после Enter, Tab или ↑/↓.</summary>
+        [JSExport]
+        public static string Input() =>
+            _session.Input;
+
+        [JSExport]
+        public static int InputCursor() =>
+            _session.InputCursor;
+
         /// <summary>Колесо мыши к более старому выводу.</summary>
         [JSExport]
         public static string ScrollDown(int lines, int columns, int rows)
@@ -101,6 +119,13 @@ namespace DiceRoll.Web
             foreach (ConsoleKeyInfo key in TerminalText.Keys(text))
                 Press(key);
         }
+
+        public string Input => _app.Input;
+
+        public int InputCursor => _app.InputCursor;
+
+        public void Edit(string input, int cursor) =>
+            _app.Edit(input, cursor);
 
         public void ScrollDown(int lines) =>
             _app.ScrollDown(lines);

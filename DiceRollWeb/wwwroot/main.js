@@ -105,18 +105,62 @@ terminal.element.addEventListener('touchmove', event => {
     touchY = y;
 }, { capture: true, passive: false });
 
-// Buttons for the keys a phone keyboard lacks. Pressed without taking the focus, so the keyboard stays open.
-for (const button of document.querySelectorAll('#keys button')) {
-    button.addEventListener('pointerdown', event => {
-        event.preventDefault();
-        draw(app.Press(Number(button.dataset.key), 0, false, false, false, terminal.cols, terminal.rows));
-    });
-}
-
 terminal.onData(text => draw(app.Type(text, terminal.cols, terminal.rows)));
 terminal.onResize(({ cols, rows }) => draw(app.Resize(cols, rows)));
 
 // the terminal's box changes with the window and, on a phone, with the on-screen keyboard
 new ResizeObserver(() => fit.fit()).observe(document.getElementById('terminal'));
 
-terminal.focus();
+// On touch devices the line is typed in a plain one-line field rather than in xterm.js: a phone keyboard composes
+// whole words (suggestions, autocorrect) that xterm.js would only show once finished, and gives a multi-line field
+// a line break key instead of Send. The field is invisible: every change of its text or cursor goes to the app,
+// which draws the line. Keys that change the line by themselves (Enter, Tab, ↑, ↓, Esc) copy it back.
+const line = document.getElementById('line');
+
+const edit = () =>
+    draw(app.Edit(line.value, line.selectionStart ?? line.value.length, terminal.cols, terminal.rows));
+
+function press(key) {
+    draw(app.Press(key, 0, false, false, false, terminal.cols, terminal.rows));
+
+    line.value = app.Input();
+    const cursor = app.InputCursor();
+    line.setSelectionRange(cursor, cursor);
+}
+
+if (matchMedia('(pointer: coarse)').matches) {
+    // a tap on the terminal types into the field and must not move the focus into xterm.js
+    terminal.textarea.setAttribute('inputmode', 'none');
+    terminal.element.addEventListener('mousedown', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        line.focus();
+    }, { capture: true });
+
+    line.addEventListener('input', edit);
+    document.addEventListener('selectionchange', () => {
+        if (document.activeElement === line)
+            edit();
+    });
+
+    line.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.keyCode !== Keys.Enter)
+            return;
+
+        event.preventDefault();
+        edit();
+        press(Keys.Enter);
+    });
+
+    line.focus();
+} else {
+    terminal.focus();
+}
+
+// Buttons for the keys a phone keyboard lacks. Pressed without taking the focus, so the keyboard stays open.
+for (const button of document.querySelectorAll('#keys button')) {
+    button.addEventListener('pointerdown', event => {
+        event.preventDefault();
+        press(Number(button.dataset.key));
+    });
+}

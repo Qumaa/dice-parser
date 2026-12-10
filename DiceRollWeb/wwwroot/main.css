@@ -19,6 +19,20 @@ body {
     touch-action: none;
 }
 
+/* invisible: its text and cursor are drawn in the terminal; 16px keeps iOS from zooming in on focus */
+#line {
+    position: fixed;
+    left: 0;
+    bottom: 0;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    font-size: 16px;
+    pointer-events: none;
+}
+
 /* the extra keys only where there is no physical keyboard */
 #keys {
     display: none;
