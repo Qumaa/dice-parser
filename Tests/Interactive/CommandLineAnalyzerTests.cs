@@ -149,6 +149,23 @@ namespace Tests.Interactive
             Assert.AreEqual(17, frame.Cursor.Column);
         }
 
+        [TestMethod]
+        public void TapOnGreyedContinuationIsEndOfWord()
+        {
+            LineEditor editor = new();
+            editor.Replace("roll 4d6 highes");
+
+            InteractiveScreen screen = new(new History(), editor, Analyzer, new Explanation(),
+                EnglishLocale.Instance.Strings.Interactive);
+            Frame frame = screen.Compose(new ScreenSize(40, 5));
+
+            // "> roll 4d6 highest": the greyed "t" stands in column 17, the text ends at 15
+            Assert.IsTrue(screen.TryLocateInput(new CursorPosition(frame.Cursor.Row, 17), out int position));
+            Assert.AreEqual(15, position);
+            Assert.IsTrue(screen.TryLocateInput(new CursorPosition(frame.Cursor.Row, 12), out position));
+            Assert.AreEqual(10, position);
+        }
+
         private static string[] InputRow(string line, int cursor)
         {
             LineEditor editor = new();

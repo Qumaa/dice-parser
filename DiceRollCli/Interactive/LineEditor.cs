@@ -46,6 +46,10 @@ namespace DiceRoll.Interactive
                 Cursor++;
         }
 
+        /// <summary>Курсор на место <paramref name="position"/>; за концом текста — в конец.</summary>
+        public void MoveTo(int position) =>
+            Cursor = Math.Clamp(position, 0, _text.Length);
+
         public void Home() =>
             Cursor = 0;
 

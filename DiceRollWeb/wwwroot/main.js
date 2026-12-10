@@ -90,29 +90,8 @@ terminal.attachCustomWheelEventHandler(event => {
 });
 
 // A finger going up pulls the text up, as a wheel turned down does. Captured before xterm.js sees the move.
-// The page keeps every swipe: a browser that may take one over cancels it midway. So pull-to-refresh is the page's
-// own too: pulling down further once the history is at its top pulls a reload indicator out, and letting go past
-// the threshold reloads.
-const refresh = document.getElementById('refresh');
-const refreshDistance = 80;
+// The page keeps every swipe (touch-action: none): a browser that may take one over cancels it midway.
 let touchY = 0;
-let pulled = 0;
-
-function showPull() {
-    const progress = Math.min(pulled / refreshDistance, 1);
-
-    refresh.textContent = pulled >= refreshDistance ? '↻ Release to reload' : '↓ Pull to reload';
-    refresh.style.opacity = String(progress);
-    refresh.style.transform = `translate(-50%, ${progress * 150 - 100}%)`;
-}
-
-function endPull() {
-    if (pulled >= refreshDistance)
-        location.reload();
-
-    pulled = 0;
-    showPull();
-}
 
 terminal.element.addEventListener('touchstart', event => {
     touchY = event.touches[0].clientY;
@@ -123,24 +102,9 @@ terminal.element.addEventListener('touchmove', event => {
     event.preventDefault();
 
     const y = event.touches[0].clientY;
-    const down = y - touchY;
+    scroll((touchY - y) / rowHeight());
     touchY = y;
-
-    // a pull in progress goes on, or back, before the history scrolls again
-    if (pulled > 0 || (down > 0 && app.HistoryAtTop())) {
-        pulled = Math.max(0, pulled + down);
-        showPull();
-        return;
-    }
-
-    scroll(-down / rowHeight());
 }, { capture: true, passive: false });
-
-terminal.element.addEventListener('touchend', endPull, { capture: true, passive: true });
-terminal.element.addEventListener('touchcancel', () => {
-    pulled = 0;
-    showPull();
-}, { capture: true, passive: true });
 
 terminal.onData(text => draw(app.Type(text, terminal.cols, terminal.rows)));
 terminal.onResize(({ cols, rows }) => draw(app.Resize(cols, rows)));
@@ -157,23 +121,48 @@ const line = document.getElementById('line');
 const edit = () =>
     draw(app.Edit(line.value, line.selectionStart ?? line.value.length, terminal.cols, terminal.rows));
 
-function press(key) {
-    draw(app.Press(key, 0, false, false, false, terminal.cols, terminal.rows));
-
+// the field takes the line and its cursor from the app, after the app changed them by itself
+function syncLine() {
     line.value = app.Input();
     const cursor = app.InputCursor();
     line.setSelectionRange(cursor, cursor);
 }
 
+function press(key) {
+    draw(app.Press(key, 0, false, false, false, terminal.cols, terminal.rows));
+    syncLine();
+}
+
+// the terminal's cell under a point of the page
+function cellAt(x, y) {
+    const screen = terminal.element.querySelector('.xterm-screen').getBoundingClientRect();
+    const clamp = (value, count) => Math.min(Math.max(value, 0), count - 1);
+
+    return {
+        row: clamp(Math.floor((y - screen.top) / (screen.height / terminal.rows)), terminal.rows),
+        column: clamp(Math.floor((x - screen.left) / (screen.width / terminal.cols)), terminal.cols)
+    };
+}
+
 if (matchMedia('(pointer: coarse)').matches) {
-    // a tap on the terminal types into the field and must not move the focus into xterm.js
+    // A tap on the terminal types into the field and must not move the focus into xterm.js. A tap in the line
+    // puts its cursor there, as a tap in a text does on a phone.
     terminal.textarea.setAttribute('inputmode', 'none');
     terminal.textarea.addEventListener('focus', () => line.focus());
     terminal.element.addEventListener('mousedown', event => {
         event.preventDefault();
         event.stopPropagation();
         line.focus();
+
+        const cell = cellAt(event.clientX, event.clientY);
+        draw(app.Tap(cell.row, cell.column, terminal.cols, terminal.rows));
+        syncLine();
     }, { capture: true });
+
+    // xterm.js draws the cursor of a terminal without focus as a hollow box, and the focus is the field's: while
+    // the field has it, the cursor looks as active as it does on a computer
+    line.addEventListener('focus', () => terminal.options.cursorInactiveStyle = 'block');
+    line.addEventListener('blur', () => terminal.options.cursorInactiveStyle = 'outline');
 
     line.addEventListener('input', edit);
     document.addEventListener('selectionchange', () => {

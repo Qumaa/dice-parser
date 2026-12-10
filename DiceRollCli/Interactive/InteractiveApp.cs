@@ -58,11 +58,18 @@ namespace DiceRoll.Interactive
         public void Edit(string input, int cursor) =>
             _editor.Replace(input, cursor);
 
+        /// <summary>
+        /// Нажатие в клетку экрана: в строке ввода ставит туда курсор, как касание текста на телефоне. Клетка — из
+        /// последнего нарисованного кадра.
+        /// </summary>
+        public void Tap(CursorPosition cell)
+        {
+            if (_screen.TryLocateInput(cell, out int position))
+                _editor.MoveTo(position);
+        }
+
         public void Draw(ScreenSize size) =>
             _writer.Draw(_screen.Compose(size));
-
-        /// <summary>Прокручена ли история до самого верха, к самому свежему выводу.</summary>
-        public bool HistoryAtTop => _history.AtTop;
 
         /// <summary>Историю к более старому выводу, как PageDown, но на заданное число строк.</summary>
         public void ScrollDown(int lines) =>

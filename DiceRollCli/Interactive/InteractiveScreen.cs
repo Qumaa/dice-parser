@@ -25,6 +25,9 @@ namespace DiceRoll.Interactive
         private readonly InteractiveStrings _strings;
         private readonly Block _footer;
 
+        // where the last frame has the input; before the first frame, nowhere
+        private InputPlacement _input = InputPlacement.Nowhere;
+
         /// <summary>Сколько рядов досталось истории в последнем кадре: на столько листают PgUp/PgDn.</summary>
         public int HistoryHeight { get; private set; }
 
@@ -45,8 +48,9 @@ namespace DiceRoll.Interactive
             int height = Math.Max(1, size.Height);
 
             InputAnalysis analysis = _analyzer.Analyze(_editor.Text, _editor.Cursor);
+            IReadOnlyList<Span> typed = WithContinuation(analysis, out Insertion continuation);
             InputRows input = new(
-                WithContinuation(analysis).Prepend(new Span(_strings.Prompt, Style.Muted)).ToArray(),
+                typed.Prepend(new Span(_strings.Prompt, Style.Muted)).ToArray(),
                 _strings.Prompt.Length + _editor.Cursor,
                 width);
 
@@ -73,6 +77,9 @@ namespace DiceRoll.Interactive
             // a window too low even for the input and the keys: the top goes first
             int skipped = Math.Max(0, rows.Count - height);
 
+            _input = new InputPlacement(
+                inputTop - skipped, input.Lines.Count, width, _strings.Prompt.Length, continuation);
+
             return new Frame(
                 size,
                 rows.Skip(skipped).Select(x => x.Clip(width)).ToArray(),
@@ -80,13 +87,26 @@ namespace DiceRoll.Interactive
         }
 
         /// <summary>
+        /// Место в тексте ввода, которое показывает клетка <paramref name="cell"/> последнего кадра, если она в строке
+        /// ввода: так нажатие в текст ставит туда курсор.
+        /// </summary>
+        public bool TryLocateInput(CursorPosition cell, out int position) =>
+            _input.TryLocate(cell, out position);
+
+        /// <summary>
         /// Ввод, в котором серым стоит то, что допишет Tab к слову у курсора: в конце слова. Курсор остаётся на месте.
         /// </summary>
-        private IReadOnlyList<Span> WithContinuation(InputAnalysis analysis)
+        /// <param name="continuation">Куда встало серое продолжение; без него — пустая вставка.</param>
+        private IReadOnlyList<Span> WithContinuation(InputAnalysis analysis, out Insertion continuation)
         {
             if (!TabCompletion.TryContinueWord(_editor.Text, _editor.Cursor, analysis.Completions,
                     out WordContinuation word))
+            {
+                continuation = Insertion.Empty;
                 return analysis.Input;
+            }
+
+            continuation = new Insertion(word.To, word.Rest.Length);
 
             // after the part of the word already standing behind the cursor
             List<Span> before = new();
@@ -121,6 +141,61 @@ namespace DiceRoll.Interactive
             return room > 0
                 ? lines.Take(room - 1).Append(Line.Of(_strings.MoreHints(lines.Count - room + 1), Style.Muted)).ToArray()
                 : Array.Empty<Line>();
+        }
+
+        /// <summary>Показанное во вводе, чего нет в тексте: <paramref name="Length"/> символов перед <paramref name="At"/>.</summary>
+        private sealed record Insertion(int At, int Length)
+        {
+            public static readonly Insertion Empty = new(0, 0);
+        }
+
+        /// <summary>Где строка ввода стоит в кадре: ряды, с которых она начинается, и что в ней не из текста.</summary>
+        private sealed class InputPlacement
+        {
+            public static readonly InputPlacement Nowhere = new(0, 0, 1, 0, Insertion.Empty);
+
+            private readonly int _top;
+            private readonly int _rows;
+            private readonly int _width;
+            private readonly int _prompt;
+            private readonly Insertion _continuation;
+
+            /// <param name="top">Ряд кадра с началом ввода; выше кадра, если низкое окно срезало его верх.</param>
+            /// <param name="rows">Сколько рядов занимает ввод.</param>
+            /// <param name="width">Ширина рядов, по которой ввод переносится посимвольно.</param>
+            /// <param name="prompt">Ширина приглашения перед текстом.</param>
+            /// <param name="continuation">Серое продолжение слова для Tab.</param>
+            public InputPlacement(int top, int rows, int width, int prompt, Insertion continuation)
+            {
+                _top = top;
+                _rows = rows;
+                _width = width;
+                _prompt = prompt;
+                _continuation = continuation;
+            }
+
+            /// <returns>
+            /// Место в тексте; дальше конца текста, если клетка правее него, — его отсекает редактор.
+            /// </returns>
+            public bool TryLocate(CursorPosition cell, out int position)
+            {
+                int row = cell.Row - _top;
+
+                if (row < 0 || row >= _rows)
+                {
+                    position = 0;
+                    return false;
+                }
+
+                int shown = row * _width + cell.Column - _prompt;
+
+                // the continuation isn't text: a tap on it is the end of the word, and what follows it moves back
+                position = shown > _continuation.At
+                    ? Math.Max(_continuation.At, shown - _continuation.Length)
+                    : Math.Max(0, shown);
+
+                return true;
+            }
         }
 
         /// <summary>Строка ввода, разбитая на ряды ширины окна, и ряд со столбцом курсора в ней.</summary>

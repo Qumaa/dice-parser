@@ -57,6 +57,15 @@ namespace DiceRoll.Web
             return _session.Draw(new ScreenSize(columns, rows));
         }
 
+        /// <summary>Касание клетки терминала: в строке ввода переносит туда курсор.</summary>
+        [JSExport]
+        public static string Tap(int row, int column, int columns, int rows)
+        {
+            _session.Tap(new CursorPosition(row, column));
+
+            return _session.Draw(new ScreenSize(columns, rows));
+        }
+
         /// <summary>Набираемая строка: чтобы поле ввода телефона повторило её после Enter, Tab или ↑/↓.</summary>
         [JSExport]
         public static string Input() =>
@@ -65,11 +74,6 @@ namespace DiceRoll.Web
         [JSExport]
         public static int InputCursor() =>
             _session.InputCursor;
-
-        /// <summary>Прокручена ли история до верха: тогда свайп вниз достаётся браузеру (обновить страницу).</summary>
-        [JSExport]
-        public static bool HistoryAtTop() =>
-            _session.HistoryAtTop;
 
         /// <summary>Колесо мыши к более старому выводу.</summary>
         [JSExport]
@@ -132,7 +136,8 @@ namespace DiceRoll.Web
         public void Edit(string input, int cursor) =>
             _app.Edit(input, cursor);
 
-        public bool HistoryAtTop => _app.HistoryAtTop;
+        public void Tap(CursorPosition cell) =>
+            _app.Tap(cell);
 
         public void ScrollDown(int lines) =>
             _app.ScrollDown(lines);

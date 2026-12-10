@@ -190,6 +190,52 @@ namespace Tests.Interactive
         }
 
         [TestMethod]
+        public void TapInInputLocatesTextAfterPrompt()
+        {
+            InteractiveScreen screen = Screen(Records("4"), Typed("roll"));
+            screen.Compose(new ScreenSize(10, 6));
+
+            // "> roll" in row 4
+            Assert.IsTrue(screen.TryLocateInput(new CursorPosition(4, 3), out int position));
+            Assert.AreEqual(1, position);
+
+            Assert.IsTrue(screen.TryLocateInput(new CursorPosition(4, 0), out position));
+            Assert.AreEqual(0, position);
+        }
+
+        [TestMethod]
+        public void TapOutsideInputLocatesNothing()
+        {
+            InteractiveScreen screen = Screen(Records("4"), Typed("roll"));
+            screen.Compose(new ScreenSize(10, 6));
+
+            Assert.IsFalse(screen.TryLocateInput(new CursorPosition(0, 0), out _));
+            Assert.IsFalse(screen.TryLocateInput(new CursorPosition(5, 0), out _));
+        }
+
+        [TestMethod]
+        public void TapInWrappedInputCountsWholeRows()
+        {
+            InteractiveScreen screen = Screen(new History(), Typed("roll 2d6 + 3"));
+            Frame frame = screen.Compose(new ScreenSize(10, 6));
+
+            CollectionAssert.AreEqual(new[] { "> roll 2d6", " + 3" }, Text(frame.Rows.Skip(3).Take(2)));
+            Assert.IsTrue(screen.TryLocateInput(new CursorPosition(4, 1), out int position));
+            Assert.AreEqual(9, position);
+        }
+
+        [TestMethod]
+        public void EditorMovesToPositionWithinText()
+        {
+            LineEditor editor = Typed("roll");
+
+            editor.MoveTo(2);
+            Assert.AreEqual(2, editor.Cursor);
+            editor.MoveTo(10);
+            Assert.AreEqual(4, editor.Cursor);
+        }
+
+        [TestMethod]
         public void PanelStandsAboveInputWhichStaysInPlace()
         {
             ScreenSize size = new(10, 6);
