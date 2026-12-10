@@ -13,6 +13,10 @@
 </head>
 <body>
     <div id="terminal"></div>
+    <!-- on touch devices the line is typed here, by the system's own text editing; the terminal shows it -->
+    <input id="line" type="text" enterkeyhint="send" autocomplete="off" autocorrect="off" autocapitalize="off"
+           spellcheck="false" aria-label="Command">
+
     <!-- keys a phone keyboard lacks; data-key is the code of .NET's ConsoleKey -->
     <div id="keys">
         <button type="button" tabindex="-1" data-key="9">Tab</button>

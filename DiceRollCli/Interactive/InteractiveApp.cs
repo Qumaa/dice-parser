@@ -45,6 +45,19 @@ namespace DiceRoll.Interactive
         /// <summary>Идёт ли ещё сеанс: его заканчивают Ctrl+C на пустой строке и команда exit.</summary>
         public bool IsRunning => _session.IsRunning;
 
+        /// <summary>Набираемая строка.</summary>
+        public string Input => _editor.Text;
+
+        /// <summary>Курсор в набираемой строке.</summary>
+        public int InputCursor => _editor.Cursor;
+
+        /// <summary>
+        /// Строка и курсор целиком: так их передаёт поле ввода, которое редактирует сама система (экранная клавиатура
+        /// телефона с подсказками и своим курсором).
+        /// </summary>
+        public void Edit(string input, int cursor) =>
+            _editor.Replace(input, cursor);
+
         public void Draw(ScreenSize size) =>
             _writer.Draw(_screen.Compose(size));
 
