@@ -2,28 +2,34 @@
 
 namespace DiceRoll
 {
-    public abstract class Operation : IOperation, IAssertion
+    public abstract class Operation : IOperation
     {
-        private readonly IAssertion _asAssertion;
         private OptionalRollProbabilityDistribution _cachedDistribution;
+
+        public Optional<Outcome> CachedEvaluation { get; private set; }
+
+        public IAssertion AsAssertion { get; }
 
         protected Operation()
         {
-            _asAssertion = CreateAssertionWrapperSafe();
+            AsAssertion = CreateAssertionWrapperSafe();
         }
 
-        public abstract Optional<Outcome> Evaluate();
+        public abstract void NextEvaluation();
 
         public OptionalRollProbabilityDistribution GetProbabilityDistribution() =>
             _cachedDistribution ??= CreateProbabilityDistribution();
 
-        public virtual IAssertion AsAssertion() =>
-            _asAssertion;
-
-        public void Visit(INodeVisitor visitor) =>
+        public virtual void Visit<T>(T visitor) where T : INodeVisitor =>
             visitor.ForOperation(this);
 
-        protected virtual Assertion CreateAssertionWrapper() =>
+        public virtual object Clone() =>
+            MemberwiseClone();
+
+        protected void CacheEvaluation(in Optional<Outcome> evaluation) =>
+            CachedEvaluation = evaluation;
+
+        protected virtual IAssertion CreateAssertionWrapper() =>
             DefaultAssertionFactory();
 
         protected abstract OptionalRollProbabilityDistribution CreateProbabilityDistribution();
@@ -32,7 +38,7 @@ namespace DiceRoll
         {
             try
             {
-                return CreateAssertionWrapper();
+                return CreateAssertionWrapper() ?? DefaultAssertionFactory();
             }
             catch (Exception)
             {
@@ -42,14 +48,5 @@ namespace DiceRoll
 
         private OperationAsAssertion DefaultAssertionFactory() =>
             new(this);
-
-        Probability IAssertion.True => _asAssertion.True;
-
-        Binary INode<Binary>.Evaluate() =>
-            _asAssertion.Evaluate();
-
-        LogicalProbabilityDistribution IDistributable<LogicalProbabilityDistribution, Logical>.
-            GetProbabilityDistribution() =>
-            _asAssertion.GetProbabilityDistribution();
     }
 }

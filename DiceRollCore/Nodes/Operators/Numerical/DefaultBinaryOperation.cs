@@ -9,32 +9,29 @@
             _delegates = DefaultOperationDelegates.Get(operationType);
         }
 
-        public override Optional<Outcome> Evaluate() =>
-            _delegates.Evaluation(_left.Evaluate(), _right.Evaluate());
+        public override void NextEvaluation()
+        {
+            Outcome left = Left.Evaluate();
+            Outcome right = Right.Evaluate();
+            
+            CacheEvaluation(_delegates.Evaluation(left, right));
+        }
 
         protected override OptionalRollProbabilityDistribution CreateProbabilityDistribution() =>
-            new(_delegates.Distribution(_left.GetProbabilityDistribution(), _right.GetProbabilityDistribution()));
+            new(_delegates.Distribution(Left.GetProbabilityDistribution(), Right.GetProbabilityDistribution()));
 
-        protected override Assertion CreateAssertionWrapper() =>
+        protected override IAssertion CreateAssertionWrapper() =>
             new AsAssertionWrapper(this);
 
         private LogicalProbabilityDistribution GetLogicalProbabilityDistribution() =>
-            _delegates.AssertionEvaluation(_left.GetProbabilityDistribution(), _right.GetProbabilityDistribution());
+            _delegates.AssertionDistribution(Left.GetProbabilityDistribution(), Right.GetProbabilityDistribution());
 
-        private class AsAssertionWrapper : Assertion
+        private class AsAssertionWrapper : OperationAsAssertion
         {
-            private readonly DefaultBinaryOperation _operation;
-
-            public AsAssertionWrapper(DefaultBinaryOperation operation)
-            {
-                _operation = operation;
-            }
-
-            public override Binary Evaluate() =>
-                _operation.Evaluate().AsBinary();
-
+            public AsAssertionWrapper(DefaultBinaryOperation source) : base(source) { }
+            
             protected override LogicalProbabilityDistribution CreateProbabilityDistribution() =>
-                _operation.GetLogicalProbabilityDistribution();
+                ((DefaultBinaryOperation) Source).GetLogicalProbabilityDistribution();
         }
     }
 }

@@ -1,28 +1,69 @@
 ﻿using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 
 namespace DiceRoll
 {
-    public sealed class Composite : Numeric
+    /// <summary>
+    /// Число, сведённое из последовательности одним узлом: «4d6» — сумма четырёх костей, «2d20 highest» —
+    /// единственное лучшее значение. Остаётся и последовательностью — своими элементами.
+    /// </summary>
+    public sealed class Composite : IComposite
     {
-        private readonly INumeric _composite;
-        
-        public Composite(IEnumerable<INumeric> sequence, Composer composer)
+        private RollProbabilityDistribution _cachedDistribution;
+
+        public INumericSequence Source { get; }
+
+        public Aggregator Aggregator { get; }
+
+        public Outcome CachedEvaluation { get; private set; }
+
+        public int Count => Source.Count;
+
+        public INumeric this[int index] => Source[index];
+
+        public Composite(Aggregator aggregator, INumericSequence source)
         {
-            EmptyEnumerableException.ThrowIfNullOrEmpty(sequence);
-            ArgumentNullException.ThrowIfNull(composer);
-            
-            _composite = composer.Compose(sequence);
+            ArgumentNullException.ThrowIfNull(aggregator);
+            ArgumentNullException.ThrowIfNull(source);
+
+            aggregator.Validate(source);
+
+            Aggregator = aggregator;
+            Source = source;
+            CachedEvaluation = Aggregate();
         }
 
-        public Composite(INumeric node, int repetitionCount, Composer composer) :
-            this(Enumerable.Repeat(node, CompositeRepetitionException.ThrowIfBelowTwo(repetitionCount)), composer) { }
+        public void NextEvaluation()
+        {
+            Source.NextEvaluation();
+            CachedEvaluation = Aggregate();
+        }
 
-        public override Outcome Evaluate() =>
-            _composite.Evaluate();
+        public RollProbabilityDistribution GetProbabilityDistribution() =>
+            _cachedDistribution ??= Aggregator.Distribute(Source);
 
-        protected override RollProbabilityDistribution CreateProbabilityDistribution() =>
-            _composite.GetProbabilityDistribution();
+        /// <summary>Как последовательность — элементы источника, свёрнутые с учётом его зависимостей.</summary>
+        public GenericProbabilityDistribution<TState> Fold<TState>(IReducer<TState> reducer) =>
+            Source.Fold(reducer);
+
+        public bool TryGetIdenticalElements(out RollProbabilityDistribution element) =>
+            Source.TryGetIdenticalElements(out element);
+
+        public void Visit<TVisitor>(TVisitor visitor) where TVisitor : INodeVisitor =>
+            visitor.ForNumeric(this);
+
+        public object Clone() =>
+            new Composite(Aggregator, Source.CloneTyped());
+
+        public IEnumerator<INumeric> GetEnumerator() =>
+            Source.GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() =>
+            GetEnumerator();
+
+        private Outcome Aggregate() =>
+            Aggregator.Aggregate(Source.Select(x => x.CachedEvaluation));
     }
 }

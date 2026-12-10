@@ -5,11 +5,21 @@
         private LogicalProbabilityDistribution _cachedDistribution;
 
         public Probability True => GetProbabilityDistribution().True;
-        public abstract Binary Evaluate();
+        public Binary CachedEvaluation { get; private set; }
+
+        public abstract void NextEvaluation();
+
         public LogicalProbabilityDistribution GetProbabilityDistribution() =>
             _cachedDistribution ??= CreateProbabilityDistribution();
-        public void Visit(INodeVisitor visitor) =>
+
+        public virtual void Visit<T>(T visitor) where T : INodeVisitor =>
             visitor.ForAssertion(this);
+
+        public virtual object Clone() =>
+            MemberwiseClone();
+
+        protected void CacheEvaluation(in Binary evaluation) =>
+            CachedEvaluation = evaluation;
 
         protected abstract LogicalProbabilityDistribution CreateProbabilityDistribution();
     }

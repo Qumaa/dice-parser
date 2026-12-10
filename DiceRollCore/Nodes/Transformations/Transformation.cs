@@ -4,17 +4,18 @@ namespace DiceRoll
 {
     public abstract class Transformation : Numeric
     {
-        protected readonly INumeric _source;
+        public readonly INumeric Source;
         
         protected Transformation(INumeric source)
         {
             ArgumentNullException.ThrowIfNull(source);
             
-            _source = source;
+            Source = source;
         }
-
-        public abstract override Outcome Evaluate();
-
+        
         protected abstract override RollProbabilityDistribution CreateProbabilityDistribution();
+
+        public override void NextEvaluation() =>
+            Source.NextEvaluation();
     }
 }

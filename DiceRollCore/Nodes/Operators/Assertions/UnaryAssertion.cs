@@ -4,13 +4,16 @@ namespace DiceRoll
 {
     public abstract class UnaryAssertion : Assertion
     {
-        protected readonly IAssertion _assertion;
+        public readonly IAssertion Source;
 
-        protected UnaryAssertion(IAssertion assertion)
+        protected UnaryAssertion(IAssertion source)
         {
-            ArgumentNullException.ThrowIfNull(assertion);
+            ArgumentNullException.ThrowIfNull(source);
             
-            _assertion = assertion;
+            Source = source;
         }
+
+        public override void NextEvaluation() =>
+            Source.NextEvaluation();
     }
 }

@@ -1,28 +1,36 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
+using DiceRoll.Exceptions;
+
+#pragma warning disable CS8524
 
 namespace DiceRoll
 {
     public sealed class Combination : BinaryTransformation
     {
-        private readonly CombinationType _combinationType;
+        public readonly CombinationType CombinationType;
 
-        public Combination(INumeric source, INumeric other, CombinationType combinationType) : base(source, other)
+        public Combination(INumeric left, INumeric right, CombinationType combinationType) : base(left, right)
         {
             if (IsDivision(combinationType))
-                ZeroDivisorException.ThrowIfAnyZero(_other.GetProbabilityDistribution());
+                ZeroDivisorException.ThrowIfAnyZero(Right.GetProbabilityDistribution());
             EnumValueNotDefinedException.ThrowIfValueNotDefined(combinationType);
             
-            _combinationType = combinationType;
+            CombinationType = combinationType;
         }
 
-        public override Outcome Evaluate() =>
-            Combine(_source.Evaluate(), _other.Evaluate());
+        public override void NextEvaluation()
+        {
+            Outcome left = Left.Evaluate();
+            Outcome right = Right.Evaluate();
+            
+            CacheEvaluation(Combine(left, right));
+        }
 
         protected override RollProbabilityDistribution CreateProbabilityDistribution()
         {
-            RollProbabilityDistribution source = _source.GetProbabilityDistribution();
-            RollProbabilityDistribution other = _other.GetProbabilityDistribution();
+            RollProbabilityDistribution source = Left.GetProbabilityDistribution();
+            RollProbabilityDistribution other = Right.GetProbabilityDistribution();
 
             SortedList<Outcome, Probability> probabilities = new(Outcome.RelationalComparer);
             
@@ -42,7 +50,7 @@ namespace DiceRoll
         }
 
         private Outcome Combine(Outcome left, Outcome right) =>
-            _combinationType switch
+            CombinationType switch
             {
                 CombinationType.Add => left + right,
                 CombinationType.Subtract => left - right,

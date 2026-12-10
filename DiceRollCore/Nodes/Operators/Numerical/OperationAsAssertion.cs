@@ -1,18 +1,33 @@
 ﻿namespace DiceRoll
 {
-    public sealed class OperationAsAssertion : Assertion
+    public class OperationAsAssertion : IAssertion
     {
-        private readonly IOperation _operation;
-        
-        public OperationAsAssertion(IOperation operation) 
+        public readonly IOperation Source;
+        private LogicalProbabilityDistribution _cachedDistribution;
+
+        public Binary CachedEvaluation => Source.CachedEvaluation.AsBinary();
+
+        public Probability True => GetProbabilityDistribution().True;
+
+        public OperationAsAssertion(IOperation source) 
         {
-            _operation = operation;
+            Source = source;
         }
 
-        public override Binary Evaluate() =>
-            _operation.Evaluate().AsBinary();
+        public virtual void Visit<T>(T visitor) where T : INodeVisitor =>
+            visitor.ForAssertion(this);
 
-        protected override LogicalProbabilityDistribution CreateProbabilityDistribution() =>
-            _operation.GetProbabilityDistribution().AsLogical();
+        public void NextEvaluation() =>
+            Source.NextEvaluation();
+
+        public object Clone() =>
+            new OperationAsAssertion(Source.CloneTyped());
+
+        public LogicalProbabilityDistribution GetProbabilityDistribution() =>
+            _cachedDistribution ??= CreateProbabilityDistribution();
+        
+        protected virtual LogicalProbabilityDistribution CreateProbabilityDistribution() =>
+            Source.GetProbabilityDistribution().AsLogical();
+        
     }
 }

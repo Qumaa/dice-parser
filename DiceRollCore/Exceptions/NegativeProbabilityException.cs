@@ -1,6 +1,6 @@
 ﻿using System;
 
-namespace DiceRoll
+namespace DiceRoll.Exceptions
 {
     public sealed class NegativeProbabilityException : ArgumentException
     {

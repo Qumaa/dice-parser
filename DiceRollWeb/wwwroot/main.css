@@ -1,0 +1,10 @@
+html, body {
+    height: 100%;
+    margin: 0;
+    background: #0c0c0c;
+}
+
+#terminal {
+    position: absolute;
+    inset: 8px;
+}

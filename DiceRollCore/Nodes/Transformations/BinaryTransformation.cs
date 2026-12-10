@@ -2,15 +2,23 @@
 
 namespace DiceRoll
 {
-    public abstract class BinaryTransformation : Transformation
+    public abstract class BinaryTransformation : Numeric
     {
-        protected readonly INumeric _other;
+        public readonly INumeric Left;
+        public readonly INumeric Right;
 
-        protected BinaryTransformation(INumeric source, INumeric other) : base(source)
+        protected BinaryTransformation(INumeric left, INumeric right)
         {
-            ArgumentNullException.ThrowIfNull(other);
-            
-            _other = other;
+            ArgumentNullException.ThrowIfNull(right);
+
+            Left = left;
+            Right = right;
+        }
+
+        public override void NextEvaluation()
+        {
+            Left.NextEvaluation();
+            Right.NextEvaluation();
         }
     }
 }

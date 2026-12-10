@@ -2,12 +2,15 @@
 {
     public sealed class NotAssertion : UnaryAssertion
     {
-        public NotAssertion(IAssertion assertion) : base(assertion) { }
+        public NotAssertion(IAssertion source) : base(source) { }
 
-        public override Binary Evaluate() =>
-            !_assertion.Evaluate();
-
+        public override void NextEvaluation()
+        {
+            base.NextEvaluation();
+            CacheEvaluation(!Source.CachedEvaluation);
+        }
+        
         protected override LogicalProbabilityDistribution CreateProbabilityDistribution() =>
-            new(_assertion.GetProbabilityDistribution().False);
+            new(Source.GetProbabilityDistribution().False);
     }
 }

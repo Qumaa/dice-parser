@@ -1,0 +1,50 @@
+using System.Collections.Generic;
+using System.Linq;
+
+namespace DiceRoll
+{
+    /// <summary>Как <see cref="Composite"/> сводит последовательность к одному числу.</summary>
+    public abstract class Aggregator
+    {
+        /// <summary>Итог по выпавшим значениям элементов.</summary>
+        public abstract Outcome Aggregate(IEnumerable<Outcome> values);
+
+        /// <summary>Распределение итога по всей последовательности (с учётом зависимостей между её элементами).</summary>
+        public abstract RollProbabilityDistribution Distribute(INumericSequence source);
+
+        /// <summary>Проверяет, что последовательность подходит агрегатору (например, по длине).</summary>
+        public virtual void Validate(INumericSequence source) { }
+    }
+
+    /// <summary>Агрегатор как свёртка: итог — функция от состояния после всех элементов.</summary>
+    public abstract class Aggregator<TState> : Aggregator, IReducer<TState>
+    {
+        public abstract TState Initial { get; }
+
+        public abstract IEqualityComparer<TState> Comparer { get; }
+
+        public abstract TState Step(TState state, Outcome value);
+
+        protected abstract Outcome Result(TState state);
+
+        public sealed override Outcome Aggregate(IEnumerable<Outcome> values) =>
+            Result(this.Reduce(values));
+
+        public sealed override RollProbabilityDistribution Distribute(INumericSequence source) =>
+            source.Fold(this).ToRollProbabilityDistribution(Result);
+    }
+
+    /// <summary>Сумма элементов: «4d6», «[1, d4] sum».</summary>
+    public sealed class Total : Aggregator<Outcome>
+    {
+        public override Outcome Initial => 0;
+
+        public override IEqualityComparer<Outcome> Comparer => Outcome.EqualityComparer;
+
+        public override Outcome Step(Outcome state, Outcome value) =>
+            state + value;
+
+        protected override Outcome Result(Outcome state) =>
+            state;
+    }
+}

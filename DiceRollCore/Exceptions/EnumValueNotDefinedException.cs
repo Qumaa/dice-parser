@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Runtime.CompilerServices;
 
-namespace DiceRoll
+namespace DiceRoll.Exceptions
 {
     public static class EnumValueNotDefinedException
     {

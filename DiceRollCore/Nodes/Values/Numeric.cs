@@ -4,14 +4,22 @@
     {
         private RollProbabilityDistribution _cachedDistribution;
 
-        public abstract Outcome Evaluate();
+        public Outcome CachedEvaluation { get; private set; }
+
+        public abstract void NextEvaluation();
 
         public RollProbabilityDistribution GetProbabilityDistribution() =>
             _cachedDistribution ??= CreateProbabilityDistribution();
 
-        protected abstract RollProbabilityDistribution CreateProbabilityDistribution();
-
-        public void Visit(INodeVisitor visitor) =>
+        public virtual void Visit<T>(T visitor) where T : INodeVisitor =>
             visitor.ForNumeric(this);
+
+        public virtual object Clone() =>
+            MemberwiseClone();
+
+        protected void CacheEvaluation(in Outcome evaluation) =>
+            CachedEvaluation = evaluation;
+
+        protected abstract RollProbabilityDistribution CreateProbabilityDistribution();
     }
 }
