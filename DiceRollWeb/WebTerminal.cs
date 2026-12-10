@@ -66,6 +66,11 @@ namespace DiceRoll.Web
         public static int InputCursor() =>
             _session.InputCursor;
 
+        /// <summary>Прокручена ли история до верха: тогда свайп вниз достаётся браузеру (обновить страницу).</summary>
+        [JSExport]
+        public static bool HistoryAtTop() =>
+            _session.HistoryAtTop;
+
         /// <summary>Колесо мыши к более старому выводу.</summary>
         [JSExport]
         public static string ScrollDown(int lines, int columns, int rows)
@@ -126,6 +131,8 @@ namespace DiceRoll.Web
 
         public void Edit(string input, int cursor) =>
             _app.Edit(input, cursor);
+
+        public bool HistoryAtTop => _app.HistoryAtTop;
 
         public void ScrollDown(int lines) =>
             _app.ScrollDown(lines);

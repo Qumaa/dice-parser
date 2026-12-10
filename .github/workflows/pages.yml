@@ -32,6 +32,10 @@ jobs:
       - name: Publish
         run: dotnet publish DiceRollWeb -c Release -o publish
 
+      # links to the page's own scripts and styles carry the commit: a browser won't take the old ones from its cache
+      - name: Stamp version
+        run: sed -i "s/__BUILD__/${GITHUB_SHA::7}/g" publish/wwwroot/index.html
+
       - uses: actions/upload-pages-artifact@v3
         with:
           path: publish/wwwroot

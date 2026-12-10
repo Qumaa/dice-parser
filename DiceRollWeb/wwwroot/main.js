@@ -90,18 +90,32 @@ terminal.attachCustomWheelEventHandler(event => {
 });
 
 // A finger going up pulls the text up, as a wheel turned down does. Captured before xterm.js sees the move.
+// The first move decides whose the swipe is: pulling down with the history already at its top is the browser's
+// (pull-to-refresh), anything else scrolls the history. The browser takes a swipe only if its first move isn't
+// cancelled, so the choice holds until the finger is lifted.
+const TouchOwner = { Undecided: 'undecided', History: 'history', Browser: 'browser' };
 let touchY = 0;
+let touchOwner = TouchOwner.Undecided;
 
 terminal.element.addEventListener('touchstart', event => {
     touchY = event.touches[0].clientY;
+    touchOwner = TouchOwner.Undecided;
 }, { capture: true, passive: true });
 
 terminal.element.addEventListener('touchmove', event => {
     event.stopPropagation();
-    event.preventDefault();
 
     const y = event.touches[0].clientY;
-    scroll((touchY - y) / rowHeight());
+    const rows = (touchY - y) / rowHeight();
+
+    if (touchOwner === TouchOwner.Undecided)
+        touchOwner = rows < 0 && app.HistoryAtTop() ? TouchOwner.Browser : TouchOwner.History;
+
+    if (touchOwner === TouchOwner.Browser)
+        return;
+
+    event.preventDefault();
+    scroll(rows);
     touchY = y;
 }, { capture: true, passive: false });
 
@@ -131,6 +145,7 @@ function press(key) {
 if (matchMedia('(pointer: coarse)').matches) {
     // a tap on the terminal types into the field and must not move the focus into xterm.js
     terminal.textarea.setAttribute('inputmode', 'none');
+    terminal.textarea.addEventListener('focus', () => line.focus());
     terminal.element.addEventListener('mousedown', event => {
         event.preventDefault();
         event.stopPropagation();

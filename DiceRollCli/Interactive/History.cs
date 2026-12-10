@@ -63,6 +63,9 @@ namespace DiceRoll.Interactive
             return lines;
         }
 
+        /// <summary>Видно ли начало истории, то есть самый свежий вывод: выше прокручивать некуда.</summary>
+        public bool AtTop => _scroll is 0;
+
         /// <summary>К более старому выводу.</summary>
         public void ScrollDown(int lines) =>
             _scroll += lines;

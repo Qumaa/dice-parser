@@ -5,13 +5,27 @@
     <!-- resizes-content: on Android the page shrinks above the on-screen keyboard instead of going under it -->
     <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
     <title>Dice Roller</title>
+    <!-- Errors are shown on the page: a phone browser has no console. First, to catch the loading ones too. -->
+    <script>
+        function showError(error) {
+            const panel = document.getElementById('error');
+            panel.hidden = false;
+            panel.textContent += `${error && error.stack ? error.stack : error}\n\n`;
+        }
+
+        window.addEventListener('error', event => showError(event.error ?? event.message));
+        window.addEventListener('unhandledrejection', event => showError(event.reason));
+    </script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css">
-    <link rel="stylesheet" href="./main.css">
+    <!-- __BUILD__ becomes the commit on deployment, so a new version isn't taken from the browser's cache -->
+    <link rel="stylesheet" href="./main.css?v=__BUILD__">
     <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js"></script>
-    <script type="module" src="./main.js"></script>
+    <script type="module" src="./main.js?v=__BUILD__"></script>
 </head>
 <body>
+    <!-- tap to dismiss -->
+    <pre id="error" hidden onclick="this.hidden = true; this.textContent = ''"></pre>
     <div id="terminal"></div>
     <!-- on touch devices the line is typed here, by the system's own text editing; the terminal shows it -->
     <input id="line" type="text" enterkeyhint="send" autocomplete="off" autocorrect="off" autocapitalize="off"

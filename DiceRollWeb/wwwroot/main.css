@@ -15,8 +15,29 @@ body {
 #terminal {
     flex: 1;
     min-height: 0;
-    /* swipes are the history's scrolling, not the page's */
-    touch-action: none;
+    /* vertical swipes stay possible for the browser's pull-to-refresh; main.js takes the rest for the history */
+    touch-action: pan-y;
+}
+
+#error {
+    position: fixed;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    z-index: 10;
+    max-height: 50%;
+    overflow: auto;
+    margin: 0;
+    padding: 8px;
+    border-radius: 6px;
+    background: #5a1010;
+    color: #ffffff;
+    font: 12px "Cascadia Mono", Consolas, monospace;
+    white-space: pre-wrap;
+}
+
+#error[hidden] {
+    display: none;
 }
 
 /* invisible: its text and cursor are drawn in the terminal; 16px keeps iOS from zooming in on focus */

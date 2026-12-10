@@ -61,6 +61,9 @@ namespace DiceRoll.Interactive
         public void Draw(ScreenSize size) =>
             _writer.Draw(_screen.Compose(size));
 
+        /// <summary>Прокручена ли история до самого верха, к самому свежему выводу.</summary>
+        public bool HistoryAtTop => _history.AtTop;
+
         /// <summary>Историю к более старому выводу, как PageDown, но на заданное число строк.</summary>
         public void ScrollDown(int lines) =>
             _history.ScrollDown(lines);
