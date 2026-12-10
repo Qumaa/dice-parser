@@ -37,7 +37,9 @@ namespace DiceRoll.Web
             return _session.Draw(new ScreenSize(columns, rows));
         }
 
-        /// <summary>Вставленный текст: все символы сразу и один кадр на всё.</summary>
+        /// <summary>
+        /// Текст от терминала (вставка, экранная клавиатура) с его управляющими символами: всё сразу и один кадр на всё.
+        /// </summary>
         [JSExport]
         public static string Type(string text, int columns, int rows)
         {
@@ -96,16 +98,8 @@ namespace DiceRoll.Web
 
         public void Type(string text)
         {
-            for (int i = 0; i < text.Length; i++)
-            {
-                // a pasted line break is Enter, and "\r\n" is one break
-                if (text[i] == '\n' && i > 0 && text[i - 1] == '\r')
-                    continue;
-
-                Press(text[i] is '\r' or '\n'
-                    ? new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false)
-                    : new ConsoleKeyInfo(text[i], 0, false, false, false));
-            }
+            foreach (ConsoleKeyInfo key in TerminalText.Keys(text))
+                Press(key);
         }
 
         public void ScrollDown(int lines) =>

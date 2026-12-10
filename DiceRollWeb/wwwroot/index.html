@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <!-- resizes-content: on Android the page shrinks above the on-screen keyboard instead of going under it -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
     <title>Dice Roller</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css">
     <link rel="stylesheet" href="./main.css">
@@ -12,5 +13,12 @@
 </head>
 <body>
     <div id="terminal"></div>
+    <!-- keys a phone keyboard lacks; data-key is the code of .NET's ConsoleKey -->
+    <div id="keys">
+        <button type="button" tabindex="-1" data-key="9">Tab</button>
+        <button type="button" tabindex="-1" data-key="38">↑</button>
+        <button type="button" tabindex="-1" data-key="40">↓</button>
+        <button type="button" tabindex="-1" data-key="27">Esc</button>
+    </div>
 </body>
 </html>

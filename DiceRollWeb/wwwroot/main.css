@@ -4,7 +4,45 @@ html, body {
     background: #0c0c0c;
 }
 
+body {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    padding: 8px;
+    gap: 8px;
+}
+
 #terminal {
-    position: absolute;
-    inset: 8px;
+    flex: 1;
+    min-height: 0;
+    /* swipes are the history's scrolling, not the page's */
+    touch-action: none;
+}
+
+/* the extra keys only where there is no physical keyboard */
+#keys {
+    display: none;
+    gap: 8px;
+}
+
+@media (pointer: coarse) {
+    #keys {
+        display: flex;
+    }
+}
+
+#keys button {
+    flex: 1;
+    padding: 10px 0;
+    border: 1px solid #3a3a3a;
+    border-radius: 6px;
+    background: #1e1e1e;
+    color: #cccccc;
+    font: 16px "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+#keys button:active {
+    background: #333333;
 }
